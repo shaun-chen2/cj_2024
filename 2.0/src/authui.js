@@ -79,6 +79,7 @@ export class AuthUI {
   }
 
   sync() {
+    if (this.mode === 'register' && this.method === 'uid') this.method = 'phone';
     $('authTabLogin').classList.toggle('on', this.mode === 'login');
     $('authTabRegister').classList.toggle('on', this.mode === 'register');
     $('authTabLogin').setAttribute('aria-selected', String(this.mode === 'login'));

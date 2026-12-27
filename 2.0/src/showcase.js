@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Stickman } from './characters/rig.js';
 import { SKINS, getSkin, IDLE_STATE } from './characters/skins.js';
 import { canvasTexture, dotTexture, glowTexture, makeSky, rng, clamp, lerp, damp, easeOutCubic, easeInCubic, easeOutBack, pulse, TAU, DEG } from './util.js';
@@ -10,12 +11,37 @@ import { canvasTexture, dotTexture, glowTexture, makeSky, rng, clamp, lerp, damp
 /**
  * The skin selection screen's 3D part: a dark stage with a pedestal, the selected
  * skin standing on it, and — rendered into round "windows" cut into the DOM list —
- * a live 3D portrait of every unlocked skin.
+ * a live 3D portrait of every skin.
  */
 
 const STAGE_Y = 0.14;
-const BLOOM_BASE = 0.55;
+const BLOOM_BASE = 0.24;
 const HIDES_Y = -2.6; // below the floor, where off-stage skins wait
+
+const ShowcaseGammaShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uGamma: { value: 1.333 },
+    uContrast: { value: 1.04 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uGamma;
+    uniform float uContrast;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      vec3 col = pow(max(c.rgb, vec3(0.0)), vec3(uGamma));
+      col = (col - 0.5) * uContrast + 0.5;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
+    }`,
+};
 
 const _themeCache = new Map();
 /** Pre-parsed THREE.Color versions of a skin's theme, so per-frame lerping allocates nothing. */
@@ -181,9 +207,11 @@ export class Showcase {
 
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM_BASE, 0.55, 0.88);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM_BASE, 0.48, 0.93);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.gammaPass = new ShaderPass(ShowcaseGammaShader);
+    this.composer.addPass(this.gammaPass);
     this.composer.setPixelRatio(renderer.getPixelRatio());
   }
 

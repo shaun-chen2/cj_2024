@@ -2,6 +2,7 @@
 .tmp/
 .dl/
 .cache/
+.wrangler/
 
 # 依赖
 node_modules/
@@ -23,8 +24,12 @@ desktop.ini
 .env
 .env.local
 .env.*.local
+.dev.vars
 *.pem
 *.key
 
-# 服务端运行时数据
+# 服务端运行时数据与 Python 字节码缓存
 server/data/
+server/.data.json
+__pycache__/
+*.py[cod]

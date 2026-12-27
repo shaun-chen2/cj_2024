@@ -42,6 +42,10 @@
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4"/></symbol>
       <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6zM9 3v15M15 6v15"/></symbol>
       <symbol id="i-collection" viewBox="0 0 24 24"><path d="M5 3h12a2 2 0 012 2v16H7a2 2 0 01-2-2V3z"/><path d="M5 17h14M9 3v14M12 8h4M12 12h4"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19c.5-3.2 2.5-5 6-5s5.5 1.8 6 5"/><circle cx="17" cy="9" r="2.3"/><path d="M16 14.3c2.4.3 4 1.7 4.5 4.2"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16a2 2 0 012 2v9a2 2 0 01-2 2H9l-5 4v-4H4a2 2 0 01-2-2V7a2 2 0 012-2z"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
     </defs>
   </svg>
 
@@ -55,10 +59,23 @@
         <span class="hud-profile-copy"><span id="hudNick">昵称</span><span class="uid" id="hudUid">UID 1</span></span>
         <svg class="icon"><use href="#i-chevron"></use></svg>
       </button>
-      <div class="chip rp" id="rpChip" title="当前 RP">
+      <button class="chip benqi-chip" id="benqiChip" type="button" title="大厅犇气（局内另外独立计算）">
+        <svg class="icon"><use href="#i-bolt"></use></svg><b id="benqiVal">100</b><span class="rp-u">犇气</span>
+      </button>
+      <button class="chip rp" id="rpChip" type="button" title="点击查看全服 RP 排行榜（L）">
         <svg class="icon"><use href="#i-spark"></use></svg><b id="rpVal">20</b><span class="rp-u">RP</span>
-      </div>
+      </button>
+      <button id="btnDay" class="chip day-chip" type="button" title="查看今日剧情与手动进入下一天（N）">
+        <svg class="icon"><use href="#i-calendar"></use></svg>
+        <span class="chip-copy"><small id="daySub">今日剧情 0/3</small><span id="dayText">Day 1</span></span>
+      </button>
+      <button id="btnOnline" class="chip online-chip" type="button" title="查看在线玩家与传送（O）" aria-label="查看在线玩家列表">
+        <span id="onlineDot" class="online-dot warn"></span>
+        <span class="chip-copy"><small id="onlineSub">CLOUD REALM</small><span id="onlineText">连接中…</span></span>
+      </button>
+      <button id="btnSu" class="chip su-chip hidden" type="button" title="SU 超级终端（赠送正负无界 RP / 0折特权）">👑 SU 终端</button>
       <div class="chip hud-skin-chip"><span class="dot" id="hudDot"></span><span class="chip-copy"><small>当前角色</small><span id="hudSkin">RP狂魔</span></span></div>
+      <div id="statusPills" class="status-pills" aria-live="off"></div>
     </div>
     <div class="hud-tr">
       <div class="time-control">
@@ -74,15 +91,29 @@
           <div class="time-presets" role="group" aria-label="快速选择时段">
             <button type="button" data-hour="6">清晨</button><button type="button" data-hour="12">正午</button><button type="button" data-hour="18">黄昏</button><button type="button" data-hour="0">午夜</button>
           </div>
-          <p>天空、光照、雾色与街灯会随时间变化。自动流逝时，现实 1 秒约为游戏 1 分钟。</p>
+          <label class="time-slider-label" for="gammaSlider" style="margin-top:10px"><span>画面伽马（亮度）</span><small id="gammaReadout">0.75</small></label>
+          <input id="gammaSlider" class="time-slider" type="range" min="0.50" max="1.25" step="0.01" value="0.75" />
+          <button id="sfxToggle" class="time-auto on" type="button" aria-pressed="true" style="margin-top:11px;width:100%;justify-content:center"><span></span>环境与互动音效：已开启</button>
+          <p>调节昼夜天色、画面伽马与互动音效；推进游戏天数（Day）请完成当日剧情后点击左上角「下一天」。</p>
         </section>
       </div>
       <button id="btnSkins" class="btn-hud skin-trigger" type="button"><svg class="icon"><use href="#i-shirt"></use></svg><span>角色</span><kbd>K</kbd></button>
       <button id="btnCollection" class="btn-hud collection-trigger" type="button" title="收藏集（C）"><svg class="icon"><use href="#i-collection"></use></svg><span>收藏</span><kbd>C</kbd></button>
       <button id="btnTeleport" class="btn-hud teleport-trigger" type="button" title="全图传送（M）"><svg class="icon"><use href="#i-map"></use></svg><span>传送</span><kbd>M</kbd></button>
     </div>
+    <section id="chatWidget" class="chat-widget" aria-label="世界聊天">
+      <header class="chat-head">
+        <span class="chat-title"><svg class="icon"><use href="#i-chat"></use></svg><b>世界频道</b></span>
+        <button id="chatToggle" class="chat-toggle" type="button">收起</button>
+      </header>
+      <div id="chatList" class="chat-list" role="log" aria-live="polite"></div>
+      <form id="chatForm" class="chat-form" autocomplete="off">
+        <input id="chatInput" class="chat-input" type="text" maxlength="80" placeholder="按 Enter 聊天，头顶同步冒气泡…" />
+        <button class="chat-send" type="submit">发送</button>
+      </form>
+    </section>
     <div class="hud-bl" id="hudHints">
-      <span><kbd>WASD</kbd> 移动</span><span><kbd>拖动</kbd> 视角</span><span><kbd>空格</kbd> 跳跃</span><span><kbd>E</kbd> 互动</span><span><kbd>Shift</kbd> 奔跑</span><span><kbd>F</kbd> 技能</span><span><kbd>Q</kbd> 震地</span>
+      <span><kbd>WASD</kbd> 移动</span><span><kbd>拖动</kbd> 视角</span><span><kbd>空格</kbd> 跳跃</span><span><kbd>E</kbd> 互动</span><span><kbd>N</kbd> 下一天</span><span><kbd>L</kbd> 排名</span><span><kbd>Enter</kbd> 聊天</span><span><kbd>F</kbd>/<kbd>Q</kbd> 技能</span>
     </div>
     <div id="zoneBanner" role="status"></div>
     <div id="ePrompt" role="status"></div>
@@ -129,7 +160,7 @@
         <div class="auth-divider"><span>其他登录方式</span></div>
         <button id="authGithub" class="btn-ghost auth-github" type="button"><svg class="icon"><use href="#i-code"></use></svg><span>使用 GitHub 继续</span></button>
         <div class="auth-foot"><span id="authHint">还没有账号？</span><button id="authSwitch" class="auth-switch" type="button">去注册</button></div>
-        <div class="auth-note">手机号或邮箱注册后自动分配 UID。玩家档案与游戏进度仅保存在当前浏览器。</div>
+        <div class="auth-note">手机号或邮箱注册后自动分配全服唯一 UID，支持多人实时同屏联机与云端进度同步。</div>
       </div>
     </div>
   </div>
@@ -152,14 +183,14 @@
   </div>
 
   <!-- 手机端 -->
-  <div id="mobile" class="layer hidden"><div id="joyBase"><div id="joyKnob"></div></div><button id="btnAct" type="button"><span>互动</span><small>ACTION</small></button><button id="btnJump" type="button"><span>跳跃</span><small>JUMP</small></button></div>
+  <div id="mobile" class="layer hidden"><div id="joyBase"><div id="joyKnob"></div></div><button id="btnSlash" type="button"><span>挥砍</span><small>SLASH · F</small></button><button id="btnQuake" type="button"><span>震地</span><small>QUAKE · Q</small></button><button id="btnAct" type="button"><span>互动</span><small>ACTION</small></button><button id="btnJump" type="button"><span>跳跃</span><small>JUMP</small></button></div>
 
   <!-- 皮肤界面：保留原有视觉与角色展示，不在本次重绘范围内 -->
   <div id="skinScreen" class="layer hidden">
     <div class="skin-vignette"></div>
-    <header class="skin-top"><button id="btnBack" class="btn-back" type="button"><svg class="icon"><use href="#i-arrow-left"></use></svg><span>返回大厅</span></button><div class="skin-title"><i></i><span><b>角色图鉴</b><small>CHARACTER ARCHIVE</small></span><i></i></div><div class="skin-count"><small>COLLECTION</small><span>已解锁 <b id="unlockedCount">4</b> / <span id="totalCount">9</span></span></div></header>
+    <header class="skin-top"><button id="btnBack" class="btn-back" type="button"><svg class="icon"><use href="#i-arrow-left"></use></svg><span>返回大厅</span></button><div class="skin-title"><i></i><span><b>角色图鉴</b><small>普通 · 限定 · 神明</small></span><i></i></div><div class="skin-top-right"><div class="skin-coin-pill" title="当前 RP">✦ <b id="skinRpVal">20</b> <span>RP</span></div><div class="skin-count"><small>COLLECTION</small><span>已解锁 <b id="unlockedCount">1</b> / <span id="totalCount">12</span></span></div></div></header>
     <aside class="skin-list" id="skinList" aria-label="皮肤列表"></aside>
-    <section class="skin-info" id="skinInfo"><div class="skin-selected">SELECTED CHARACTER</div><div class="skin-code" id="skinCode">QZL</div><h1 class="skin-name" id="skinName">RP狂魔</h1><div class="skin-sub"><span id="skinEn">RP MANIAC</span><span class="sep"></span><span id="skinType">普通皮肤</span></div><p class="skin-tagline" id="skinTagline"></p></section>
+    <section class="skin-info" id="skinInfo"><div class="skin-selected">SELECTED CHARACTER</div><div class="skin-code" id="skinCode">QZL</div><h1 class="skin-name" id="skinName">RP狂魔</h1><div class="skin-sub"><span id="skinEn">RP MANIAC</span><span class="sep"></span><span id="skinType">普通皮肤</span></div><p class="skin-tagline" id="skinTagline"></p><div id="skinAcquirePanel" class="skin-acquire-panel"></div></section>
     <button id="btnEquip" class="btn-equip" type="button"><svg class="icon"><use href="#i-check"></use></svg><span id="equipLabel">穿戴</span></button>
     <div class="skin-hint"><span>拖动旋转</span><i></i><span>滚轮缩放</span><i></i><span><kbd>ESC</kbd> 返回</span></div>
   </div>
@@ -185,22 +216,22 @@
     </section>
   </div>
 
-  <!-- 收藏集：当前所有条目均为占位内容 -->
+  <!-- 收藏集 -->
   <div id="collectionScreen" class="layer hidden" role="dialog" aria-modal="true" aria-labelledby="collectionTitle">
     <section class="collection-card">
       <header class="collection-head"><div class="collection-brand"><span class="collection-mark">CJ</span><div><small>CHONGJIANG ARCHIVE</small><h2 id="collectionTitle">收藏集</h2></div></div><div class="collection-completion"><span>COLLECTION RATE</span><b>00 <i>/</i> <span id="collectionTotal">24</span></b><div><i></i></div></div><button id="collectionClose" class="collection-close" type="button" aria-label="关闭收藏集"><svg class="icon"><use href="#i-x"></use></svg></button></header>
       <div class="collection-layout">
         <aside id="collectionTabs" class="collection-tabs" aria-label="收藏品分类"></aside>
         <section class="collection-browser">
-          <div class="collection-browser-head"><div><small>ARCHIVE LIST</small><h3 id="collectionCategoryTitle">王国见闻</h3><span id="collectionCategoryEn">WORLD NOTES</span></div><p>当前版本仅展示占位条目</p></div>
+          <div class="collection-browser-head"><div><small>ARCHIVE LIST</small><h3 id="collectionCategoryTitle">王国见闻</h3><span id="collectionCategoryEn">WORLD NOTES</span></div><p>探索王国、品尝美食与体验设施即可点亮手账</p></div>
           <div id="collectionGrid" class="collection-grid" aria-label="收藏品条目"></div>
         </section>
         <aside class="collection-detail">
           <div id="collectionDetailVisual" class="collection-detail-visual" data-code="A01"><span>NO DATA</span><i></i><b>PLACEHOLDER</b></div>
-          <div class="collection-detail-copy"><small id="collectionDetailCode">ARCHIVE / A-001</small><h3 id="collectionDetailTitle">未收录档案</h3><p id="collectionDetailText">这里是收藏品内容占位符。</p><div><span id="collectionDetailMeta">王国见闻 · 占位条目 1 / 6</span><b>待收录</b></div></div>
+          <div class="collection-detail-copy"><small id="collectionDetailCode">ARCHIVE / A-001</small><h3 id="collectionDetailTitle">未收录档案</h3><p id="collectionDetailText">探索王国即可解锁对应手账记录。</p><div><span id="collectionDetailMeta">王国见闻 · 条目 1 / 6</span><b>待收录</b></div></div>
         </aside>
       </div>
-      <footer class="collection-foot"><span>档案、插图与获得方式将在后续版本收录</span><span><kbd>C</kbd> 收藏集 <kbd>ESC</kbd> 返回</span></footer>
+      <footer class="collection-foot"><span>已收录进度会自动保存至本地手账档案</span><span><kbd>C</kbd> 收藏集 <kbd>ESC</kbd> 返回</span></footer>
     </section>
   </div>
 
@@ -222,7 +253,7 @@
           <button id="profileSave" class="btn-gold profile-save" type="button"><svg class="icon"><use href="#i-save"></use></svg><span>保存这一页</span></button>
         </section>
       </div>
-      <footer class="profile-foot"><span>资料仅保存在当前浏览器</span><button id="profileLogout" class="btn-ghost danger" type="button"><svg class="icon"><use href="#i-logout"></use></svg><span>退出登录</span></button></footer>
+      <footer class="profile-foot"><span>资料与角色装扮已开启云端联机实时同步</span><button id="profileLogout" class="btn-ghost danger" type="button"><svg class="icon"><use href="#i-logout"></use></svg><span>退出登录</span></button></footer>
     </div>
   </div>
 

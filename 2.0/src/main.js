@@ -17,11 +17,13 @@ import { auth } from './auth.js';
 import { AuthUI } from './authui.js';
 import { FastTravelUI } from './fasttravel.js';
 import { CollectionUI } from './collection.js';
+import { NetClient } from './net.js';
+import { sfx } from './sfx.js';
+import { setLiveDiscussSnapshot } from './discuss.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('gl');
 const isTouch = window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 1);
-// 生蚝小游戏画布的内部分辨率（宽高比 0.66，和 CSS 里一致）
 const OYSTER_W = 960;
 const OYSTER_H = 634;
 
@@ -32,13 +34,13 @@ const app = {
   selectedId: SKINS[0].id,
   paused: !isTouch,
   freeLook: false,
-  authed: false, // 登录后才能操作
+  authed: false,
 };
 try {
   const saved = localStorage.getItem('stickman.equippedSkin');
-  if (saved && getSkin(saved)) app.equippedId = saved;
-} catch (e) {
-  /* storage unavailable: keep the default skin */
+  if (saved && getSkin(saved) && systems.isSkinUnlocked(saved)) app.equippedId = saved;
+} catch {
+  /* keep default */
 }
 app.selectedId = app.equippedId;
 
@@ -56,19 +58,21 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 0.78;
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 pmrem.dispose();
 
-/** 收尾调色：轻微提升饱和与对比、加暖调和暗角，别把 UI 之外的画面压成灰片。 */
+/** 后处理伽马压暗与对比收尾：压实中间调与暗部，彻底消除发白高伽马感 */
 const AtmosphereShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignette: { value: 0.24 },
-    uSaturation: { value: 1.07 },
-    uContrast: { value: 1.035 },
-    uWarm: { value: 0.008 },
+    uGamma: { value: 1.34 },
+    uVignette: { value: 0.22 },
+    uSaturation: { value: 1.05 },
+    uContrast: { value: 1.055 },
+    uWarm: { value: 0.005 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -78,6 +82,7 @@ const AtmosphereShader = {
     }`,
   fragmentShader: `
     uniform sampler2D tDiffuse;
+    uniform float uGamma;
     uniform float uVignette;
     uniform float uSaturation;
     uniform float uContrast;
@@ -85,98 +90,260 @@ const AtmosphereShader = {
     varying vec2 vUv;
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
-      vec3 col = c.rgb;
+      vec3 col = pow(max(c.rgb, vec3(0.0)), vec3(uGamma));
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(lum), col, uSaturation);
       col = (col - 0.5) * uContrast + 0.5;
       col.r += uWarm;
-      col.b -= uWarm * 0.6;
-      float v = 1.0 - smoothstep(0.26, 0.78, length(vUv - 0.5));
+      col.b -= uWarm * 0.45;
+      float v = 1.0 - smoothstep(0.28, 0.82, length(vUv - 0.5));
       col *= mix(1.0 - uVignette, 1.0, v);
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
     }`,
 };
 
-/* ---------- world + ui ---------- */
-const input = new Input(canvas, { joyBase: $('joyBase'), joyKnob: $('joyKnob'), jumpBtn: $('btnJump'), actBtn: $('btnAct') });
+/* ---------- world + ui + collection ---------- */
+const input = new Input(canvas, { joyBase: $('joyBase'), joyKnob: $('joyKnob'), jumpBtn: $('btnJump'), actBtn: $('btnAct'), slashBtn: $('btnSlash'), quakeBtn: $('btnQuake') });
 
-// 生蚝小游戏先建好；world 之后接上
+let ui;
+const collection = new CollectionUI({
+  onToast: (m) => ui?.toast(m),
+});
+
+function unlockSkinArchive(skinId, silent = false) {
+  const map = {
+    qzl: 'char_qzl',
+    qzl_lim: 'char_qzl',
+    god_qzl: 'char_qzl',
+    hyz: 'char_hyz',
+    hyz_lim: 'char_hyz',
+    god_hyz: 'char_hyz',
+    tsq: 'char_tsq',
+    tsq_lim: 'char_tsq',
+    god_tsq: 'char_tsq',
+    czy: 'char_czy',
+    czy_lim: 'char_czy',
+    dl: 'char_dl_chh',
+    boss_eater: 'char_dl_chh',
+    chh: 'char_dl_chh',
+    chh_lim: 'char_dl_chh',
+    god_chh: 'char_dl_chh',
+    zah: 'char_zah',
+    boss_ccf: 'ccf_tax',
+  };
+  if (map[skinId]) collection.unlock(map[skinId], { silent });
+}
+
 const oyster = new OysterGame($('oysterCanvas'), {
   onCatch: (r) => {
+    if (r.bonus > 0) sfx.buy();
+    collection.unlock('oyster_hunter');
     ui.toast(r.msg);
-    ui.setRp(systems.rp);
+    ui.syncStats();
   },
-  onEnd: () => input.clearPresses(), // 游戏里按过的键别带进大厅
+  onEnd: () => input.clearPresses(),
 });
 
 const world = new World({ envTex, shadowSize: isTouch ? 1024 : 2048 });
 world.setEquipped(app.equippedId);
 world.oyster = oyster;
+world.onArchive = (id) => collection.unlock(id);
 
-/* ---------- 大厅渲染管线 ----------
-   之前大厅是直出 renderer.render，纯色几何体在 flat 光照下显得很“塑料”。
-   现在走 MSAA 离屏目标 + 克制泛光 + 色调收尾；任何一步失败都退回直接渲染。 */
 let worldComposer = null;
 try {
   const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
     type: THREE.HalfFloatType,
-    samples: isTouch ? 0 : 4, // 补回后处理会丢掉的多重采样抗锯齿
+    samples: isTouch ? 0 : 4,
   });
   worldComposer = new EffectComposer(renderer, rt);
   worldComposer.setPixelRatio(renderer.getPixelRatio());
   worldComposer.setSize(window.innerWidth, window.innerHeight);
   worldComposer.addPass(new RenderPass(world.scene, world.camera));
-  worldComposer.addPass(new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight),
-    isTouch ? 0.2 : 0.3, 0.55, 0.86,
-  ));
+  worldComposer.addPass(
+    new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      isTouch ? 0.08 : 0.12,
+      0.42,
+      0.96,
+    ),
+  );
   worldComposer.addPass(new OutputPass());
-  worldComposer.addPass(new ShaderPass(AtmosphereShader));
-} catch (e) {
+  const atmospherePass = new ShaderPass(AtmosphereShader);
+  worldComposer.addPass(atmospherePass);
+  window.__atmospherePass = atmospherePass;
+} catch {
   worldComposer = null;
 }
 
 const fade = $('fade');
 const startOverlay = $('startOverlay');
 
-const ui = new UI({
-  onBuySeed: () => systems.buySeed(),
+function handleAdvanceDay(opts = {}) {
+  const res = systems.advanceDay(opts);
+  if (!res.ok) {
+    ui.toast(res.msg);
+    return;
+  }
+  sfx.fanfare();
+  fade.classList.add('show');
+  setTimeout(() => {
+    world.clock.setHour(8.5);
+    ui.syncStats();
+    skinui?.refresh();
+    fade.classList.remove('show');
+    ui.banner(`🌅 Day ${res.day} · 新的一天开始了`);
+    ui.toast(res.msg);
+  }, 420);
+}
+
+ui = new UI({
+  onBuySeed: () => {
+    const r = systems.buySeed();
+    if (r.ok) collection.unlock('first_seed');
+    return r;
+  },
   onEat: eat,
   onSleep: sleep,
   onGoHome: (id) => world.enterRoom(id),
   onVisit: (id) => world.enterRoom(id),
+  onAdvanceDay: (opts) => handleAdvanceDay(opts),
 });
-world.ui = ui; // World 构造早于 UI 创建，这里补上引用
+world.ui = ui;
+
 const fastTravel = new FastTravelUI({ onTravel: travelTo, getCurrent: () => world.zoneName() });
-const collection = new CollectionUI();
-ui.onTankChange = () => {
-  if (world.area !== 'world') world.refreshTank(world.area); // 放生后生态管同步更新
+const applyLiveDiscussEverywhere = (payload) => {
+  if (!payload || !Array.isArray(payload.list) || !payload.list.length) return;
+  setLiveDiscussSnapshot(payload);
+  world.updateLiveDiscussScreens(payload.list, payload.meta);
 };
-ui.setRp(systems.rp);
-ui.getEquippedColor = () => getSkin(app.equippedId).body;
+auth.onLiveDiscuss = applyLiveDiscussEverywhere;
+
+const net = new NetClient({
+  world,
+  ui,
+  onTeleportDone: () => {
+    startOverlay.classList.add('hidden');
+    app.paused = false;
+    input.clearPresses();
+  },
+  onOnline: () => collection.unlock('online_passport'),
+  onRemoteGift: () => skinui?.refresh(),
+  onLiveDiscuss: applyLiveDiscussEverywhere,
+});
+ui.onInspectPlayer = (uid) => net.inspectPlayer(uid);
+ui.onStatsChanged = () => skinui?.refresh();
+ui.onDiscussArchive = (id) => collection.unlock(id);
+ui.onDiscussReward = (label, color = '#fde047') => {
+  sfx.fanfare();
+  const p = world.player;
+  world.floatText(label, p.x, p.y + 2.05, p.z, color);
+};
+ui.onDiscussPost = (memeText) => {
+  net.sendChat(memeText);
+};
+
+ui.onTankChange = () => {
+  if (world.area !== 'world') world.refreshTank(world.area);
+};
+ui.syncStats();
+ui.getEquippedColor = () => (getSkin(app.equippedId) || SKINS[0]).body;
+ui.getEquippedName = () => (getSkin(app.equippedId) || SKINS[0]).name;
+
+systems.onChange = () => {
+  ui.syncStats();
+};
+systems.onStoryProgress = ({ step, state, justCompletedAll }) => {
+  ui.syncStats();
+  if (justCompletedAll) {
+    sfx.fanfare();
+    ui.banner(`✨ Day ${systems.day} 今日剧情全部完成！可点击「下一天」推进天数`);
+  } else {
+    sfx.buy();
+    ui.toast(`📜 剧情推进：${step.text}（${state.doneCount}/${state.totalCount}）`);
+  }
+};
+systems.onShardUnlocked = ({ skin, shardIndex, unlockedSkin }) => {
+  sfx.fanfare();
+  skinui?.refresh();
+  if (unlockedSkin) {
+    ui.banner(`🎉 集齐碎片！免费解锁普通皮肤「${skin.name}」！`);
+    ui.toast(`角色图鉴（K）已可穿戴「${skin.name}」`);
+  } else {
+    const owned = systems.getSkinShards(skin.id).filter(Boolean).length;
+    ui.banner(`🧩 获得隐藏角色碎片！「${skin.name} · 碎片 ${shardIndex + 1}」(${owned}/3)`);
+  }
+};
+
+systems.onExternalSync = (s) => {
+  ui.syncStats();
+  if (s?.skin && getSkin(s.skin) && systems.isSkinUnlocked(s.skin) && s.skin !== app.equippedId) {
+    app.equippedId = s.skin;
+    app.selectedId = s.skin;
+    world.setEquipped(s.skin);
+    updateHud();
+  }
+  skinui?.refresh();
+};
+
+auth.onProfileChanged = () => {
+  updateProfileHud();
+  ui.syncStats();
+  skinui?.refresh();
+};
+
+auth.onSessionSwitched = (profile) => {
+  updateProfileHud();
+  if (profile?.skin && getSkin(profile.skin) && systems.isSkinUnlocked(profile.skin)) {
+    app.equippedId = profile.skin;
+    app.selectedId = profile.skin;
+    world.setEquipped(profile.skin);
+    updateHud();
+  }
+  ui.syncStats();
+  skinui?.refresh();
+  net.restart();
+};
 
 /* ---------- 登录 / 注册 ---------- */
 function updateProfileHud() {
   const p = auth.profile;
-  $('hudUid').textContent = p ? `UID ${p.uid}` : '未登录';
+  const tag = !p ? '' : p.uid === 0 ? ' · ∞' : auth.isSu ? ' · SU' : '';
+  $('hudUid').textContent = p ? `UID ${p.uid}${tag}` : '未登录';
   $('hudNick').textContent = p ? p.nickname : '';
   $('hudAvatar').textContent = p ? (p.nickname || '?').slice(0, 1) : '?';
 }
 ui.onProfile = updateProfileHud;
 ui.onLogout = () => {
   app.authed = false;
+  net.stop();
   fastTravel.close();
   collection.close();
+  app.equippedId = SKINS[0].id;
+  app.selectedId = SKINS[0].id;
+  world.setEquipped(app.equippedId);
+  updateHud();
+  updateProfileHud();
+  ui.syncStats();
+  skinui?.refresh();
   startOverlay.classList.add('hidden');
   $('mobile').classList.add('hidden');
   authui.show('login');
 };
 
 const authui = new AuthUI({
-  onSuccess: (profile) => {
+  onSuccess: (profile, msg) => {
     app.authed = true;
+    if (profile?.skin && getSkin(profile.skin) && systems.isSkinUnlocked(profile.skin)) {
+      app.equippedId = profile.skin;
+      app.selectedId = profile.skin;
+      world.setEquipped(profile.skin);
+      updateHud();
+    }
     updateProfileHud();
-    ui.toast(profile ? `欢迎，${profile.nickname}！你的 UID 是 ${profile.uid}` : '欢迎回来');
+    ui.syncStats();
+    skinui?.refresh();
+    net.start();
+    ui.toast(msg || (profile ? `欢迎，${profile.nickname}！你的 UID 是 ${profile.uid}` : '欢迎回来'));
     if (isTouch) {
       $('mobile').classList.remove('hidden');
       app.paused = false;
@@ -187,71 +354,148 @@ const authui = new AuthUI({
 });
 $('btnProfile').addEventListener('click', () => { setTimePanel(false); ui.profile(); });
 
-// CCF 收税提示
+// CCF 收税提示（联动 MTOI Round 8《算法税：消失的GPA》）
 systems.onTax = () => {
-  if (app.screen === 'lobby') ui.toast('CCF 扣走了 1 RP！（进入魔界每 2 秒收税）');
+  if (app.screen === 'lobby') {
+    ui.syncStats();
+    ui.toast(systems.isInfinite ? 'CCF 试图征收算法税，但 UID 0 拥有无限豁免权！' : 'CCF 征收「MTR8 算法税」扣走了 1 RP！（你交的不只是钱 · 每 2 秒收税）');
+  }
 };
 
 function eat(item) {
-  if (systems.rp < item.cost) return `RP 不够啦，还差 ${Math.ceil(item.cost - systems.rp)} RP`;
-  systems.rp -= item.cost;
+  if (!systems.spendRp(item.cost)) {
+    return `RP 不够啦，还差 ${Math.ceil(item.cost - systems.rp)} RP`;
+  }
+  systems.completeStoryStep('street_shop');
+  collection.unlock('street_gourmet');
+  if (item.id === 'yj' || item.id === 'oj') {
+    systems.triggerShardEvent('eat_street_drink');
+  }
+  if (item.id === 'yj') {
+    collection.unlock('yinjian_drink');
+    systems.flags.ateYj = true;
+  }
+  if (item.id === 'shi') {
+    systems.flags.ateShi = true;
+  }
+  if (systems.flags.ateYj && systems.flags.ateShi) {
+    systems.triggerShardEvent('eat_yinjian_combo');
+  }
+  if (item.id === 'pc' || item.id === 'pcPlatter') {
+    systems.triggerShardEvent('eat_cyber_sashimi');
+    collection.unlock('oic_sashimi_wa');
+  }
+  if (item.id === 'corn') {
+    collection.unlock('corn_berserk');
+  }
   systems.save();
+
   if (['kfc', 'ren', 'yao', 'pc', 'pcPlatter', 'baozi', 'ghostCombo'].includes(item.id)) {
     world.speedBuff = Math.max(world.speedBuff, 20);
-    return `${item.name} 真香！速度 +20%（20 秒）`;
+    systems.addBenqi(35);
+    if (item.id === 'pc' || item.id === 'pcPlatter') {
+      return `${item.name} 真香！（UID 264 提醒：作弊一次生吞电脑！）大厅犇气 +35 · 速度 +25%（20 秒）`;
+    }
+    return `${item.name} 真香！大厅犇气 +35 · 速度 +25%（20 秒）`;
   }
   if (item.id === 'shi') {
     world.slowBuff = 10;
-    return '你居然真的吃了？！速度 -30%（10 秒）……';
+    return '你居然真的咽下去了？！速度 -30%（10 秒）……';
   }
-  if (item.id === 'yj') return '你敢喝一口……感觉整个人都阴间了';
-  if (item.id === 'hao') return '蒜蓉生蚝，鲜掉眉毛';
-  if (item.id === 'oj') return 'OJ 过后，神清气爽';
-  if (item.id === 'corn') return '鸡鸭鹅围着你叫，快乐很简单';
-  return `${item.name} 好吃！`;
+  if (item.id === 'yj') {
+    systems.addBenqi(20);
+    return '你敢喝一口……感觉整个人都阴间了（+20 犇气）';
+  }
+  if (item.id === 'hao') {
+    systems.addBenqi(28);
+    return '蒜蓉生蚝，鲜掉眉毛（+28 犇气）';
+  }
+  if (item.id === 'oj') {
+    systems.addBenqi(45);
+    return 'OJ 橙汁下肚，码力与大厅犇气大涨（+45 犇气）！';
+  }
+  if (item.id === 'corn') return '鸡鸭鹅闻到玉米香，眼神瞬间变了！';
+  systems.addBenqi(18);
+  return `${item.name} 真不错（+18 犇气）！`;
 }
 
 function sleep(mode) {
   ui.closeModal();
   const collect = () => {
+    systems.addBenqi(100);
     const gain = systems.rate;
     if (gain > 0) {
-      systems.rp += gain;
+      if (!systems.isInfinite) systems.rp += gain;
       systems.save();
-      ui.toast(`睡了个好觉！宠物们帮你赚了 ${gain} RP`);
+      ui.toast(`睡了个好觉！大厅犇气回满，宠物帮你赚了 +${gain} RP`);
     } else {
-      ui.toast('睡了个好觉！（生态管还是空的，去宠物店买点种子吧）');
+      systems.save();
+      ui.toast('睡了个好觉，大厅犇气已回满！（生态管还是空的，去宠物店用 RP 买点种子吧）');
     }
-    ui.setRp(systems.rp);
+    ui.syncStats();
   };
   if (mode === 'bed' || mode === 'deskNap') {
     fade.classList.add('show');
     setTimeout(() => {
       collect();
       fade.classList.remove('show');
-    }, 900);
-  } else if (mode === 'sofa') ui.toast('你在沙发上瘫了一会儿，充电完成');
-  else if (mode === 'desk') ui.toast('学习了一会儿，头脑清醒多了');
-  else if (mode === 'fruit') ui.toast('水果很甜，桌子擦得很干净');
+    }, 850);
+  } else if (mode === 'sofa') {
+    systems.addBenqi(30);
+    ui.syncStats();
+    ui.toast('你在沙发上瘫了一会儿，大厅犇气 +30');
+  } else if (mode === 'underSofa') {
+    collection.unlock('mtoi_steal_chicken');
+    if (!systems.flags.mtoiSofa) {
+      systems.flags.mtoiSofa = true;
+      if (!systems.isInfinite) systems.rp += 6;
+      systems.addBenqi(12);
+      systems.save();
+      sfx.fanfare();
+      const p = world.player;
+      world.floatText('+6 RP · 年年沙发下', p.x, p.y + 2.0, p.z, '#fde047');
+      ui.syncStats();
+      ui.toast('🛋️ 触发 MTOI P0019《年年沙发下》！从吃灰的沙发底摸出 +6 RP · +12 犇气！');
+    } else {
+      sfx.uiTick();
+      ui.toast('🛋️ 沙发底下刻着一行样例：「114514 1919810 → 输出：年年沙发下」（tsq 与 ql 抢沙发遗址）');
+    }
+  } else if (mode === 'desk') {
+    systems.addBenqi(20);
+    ui.syncStats();
+    ui.toast('潜心学习了一会儿，大厅犇气 +20');
+  } else if (mode === 'fruit') {
+    systems.addBenqi(25);
+    ui.syncStats();
+    ui.toast('水果很清甜，大厅犇气 +25');
+  }
 }
 
-/* ---------- skin screen（沿用展示台） ---------- */
-let skinui; // showcase 通过它读取头像窗口位置
+/* ---------- 角色图鉴（三阶皮肤：普通碎片 / 限定 / 神明） ---------- */
+let skinui;
 const showcase = new Showcase({ renderer, envTex, getPortraits: () => skinui.getPortraits() });
 skinui = new SkinUI({
   onSelect: (id) => selectSkin(id),
-  onLocked: () => skinui.toast('更多皮肤，敬请期待'),
-  onEquip: equipSkin,
+  onEquipOrBuy: (id) => handleEquipOrBuy(id),
+  onBuyShard: (skinId, idx) => {
+    const res = systems.buyShard(skinId, idx);
+    skinui.toast(res.msg);
+    ui.syncStats();
+    skinui.refresh();
+    if (res.unlocked) {
+      showcase.flash();
+      equipSkin(skinId);
+    }
+  },
   onBack: closeSkins,
 });
-const skinScreen = $('skinScreen');
 
 function transition(swap) {
   fade.classList.add('show');
   setTimeout(() => {
     swap();
     requestAnimationFrame(() => fade.classList.remove('show'));
-  }, 330);
+  }, 300);
 }
 
 function enterSkinScreen() {
@@ -266,8 +510,8 @@ function enterSkinScreen() {
   startOverlay.classList.add('hidden');
   setTimePanel(false);
   skinui.setEquipped(app.equippedId);
-  skinui.select(app.selectedId, false);
   skinui.show();
+  skinui.select(app.selectedId, false);
   showcase.open(app.selectedId);
   showcase.resize(window.innerWidth, window.innerHeight);
 }
@@ -278,6 +522,7 @@ function enterLobby() {
   input.clearPresses();
   skinui.hide();
   $('hud').classList.remove('hidden');
+  ui.syncStats();
   if (isTouch) {
     $('mobile').classList.remove('hidden');
     app.paused = false;
@@ -304,29 +549,57 @@ function selectSkin(id) {
   skinui.select(id);
 }
 
-function equipSkin() {
-  const id = app.selectedId;
-  if (id === app.equippedId) {
+function handleEquipOrBuy(id) {
+  const def = getSkin(id);
+  if (!def) return;
+  if (systems.isSkinUnlocked(id)) {
+    equipSkin(id);
+    return;
+  }
+  if (def.tier === 'normal') {
+    skinui.toast('普通皮肤必可免费集齐！按右侧线索完成操作/等待，或直接用 RP 购买单块碎片');
+    return;
+  }
+  const res = systems.buyPremiumSkin(id);
+  if (!res.ok) {
+    skinui.toast(res.msg);
+    return;
+  }
+  ui.syncStats();
+  skinui.refresh();
+  equipSkin(id, res.msg);
+}
+
+function equipSkin(targetId = app.selectedId, customMsg = null) {
+  const id = targetId || app.selectedId;
+  if (!systems.isSkinUnlocked(id)) {
+    skinui.toast('尚未解锁该皮肤');
+    return;
+  }
+  if (id === app.equippedId && !customMsg) {
     skinui.toast('这款皮肤已经在使用了');
     return;
   }
   app.equippedId = id;
   try {
     localStorage.setItem('stickman.equippedSkin', id);
-  } catch (e) {
+  } catch {
     /* session only */
   }
   world.setEquipped(id);
   skinui.setEquipped(id);
+  unlockSkinArchive(id);
+  auth.setSkin(id);
+  auth.syncSave({ skin: id });
   showcase.flash();
   updateHud();
-  skinui.toast(`已穿戴 · ${getSkin(id).name}`);
+  skinui.toast(customMsg || `已穿戴 · ${getSkin(id).name}`);
 }
 
 /* ---------- HUD + 输入 ---------- */
 
 function updateHud() {
-  const def = getSkin(app.equippedId);
+  const def = getSkin(app.equippedId) || SKINS[0];
   $('hudSkin').textContent = def.name;
   $('hudDot').style.background = def.body;
   $('hudAvatar').style.background = `radial-gradient(circle at 35% 30%, ${def.body}, rgba(8,13,24,0.92))`;
@@ -341,7 +614,7 @@ function showStart(again) {
   app.paused = true;
 }
 
-/* ---------- 世界时间 ---------- */
+/* ---------- 世界时间（昼夜光影） ---------- */
 const timePanel = $('timePanel');
 const timeSlider = $('timeSlider');
 const btnTime = $('btnTime');
@@ -356,7 +629,6 @@ function renderClock(s) {
   $('timePhase').textContent = s.period;
   $('timeBigText').textContent = s.text;
   $('timePeriodText').textContent = s.period;
-  // 拖动中不回写滑块，免得自动流逝把 thumb 从手指底下抢走
   if (document.activeElement !== timeSlider) timeSlider.value = String(Math.round(s.hour * 60) % 1440);
   timeAuto.classList.toggle('on', s.auto);
   timeAuto.setAttribute('aria-pressed', s.auto ? 'true' : 'false');
@@ -366,13 +638,50 @@ world.clock.connect(renderClock);
 btnTime.addEventListener('click', () => setTimePanel(timePanel.classList.contains('hidden')));
 timeAuto.addEventListener('click', () => world.clock.toggleAuto());
 timeSlider.addEventListener('input', () => {
-  world.clock.setAuto(false); // 手动拖时间就停表，免得滑块和秒针打架
+  world.clock.setAuto(false);
   world.clock.setHour(Number(timeSlider.value) / 60);
+  collection.unlock('time_traveler');
+});
+const gammaSlider = $('gammaSlider');
+const gammaReadout = $('gammaReadout');
+function applyDisplayGamma(val) {
+  const g = Math.max(0.5, Math.min(1.25, Number(val) || 0.75));
+  // 显示伽马值越低（往左拉）画面越沉稳压暗：映射为幂指数 1 / g（默认 g=0.75 => pow(col, 1.333)）
+  const exp = 1 / g;
+  if (window.__atmospherePass) window.__atmospherePass.uniforms.uGamma.value = exp;
+  if (showcase?.gammaPass) showcase.gammaPass.uniforms.uGamma.value = exp;
+  renderer.toneMappingExposure = 0.62 + g * 0.22; // 默认 g=0.75 => exposure 0.785
+  if (gammaSlider && document.activeElement !== gammaSlider) gammaSlider.value = g.toFixed(2);
+  if (gammaReadout) gammaReadout.textContent = g.toFixed(2);
+}
+try {
+  const savedG = Number(localStorage.getItem('cj2024.gamma.v2'));
+  applyDisplayGamma(Number.isFinite(savedG) && savedG >= 0.5 && savedG <= 1.25 ? savedG : 0.75);
+} catch {
+  applyDisplayGamma(0.75);
+}
+gammaSlider?.addEventListener('input', () => {
+  const g = Number(gammaSlider.value) || 0.75;
+  applyDisplayGamma(g);
+  try { localStorage.setItem('cj2024.gamma.v2', g.toFixed(2)); } catch { /* ignore */ }
+});
+const sfxToggle = $('sfxToggle');
+function syncSfxUi() {
+  if (!sfxToggle) return;
+  sfxToggle.classList.toggle('on', sfx.enabled);
+  sfxToggle.setAttribute('aria-pressed', sfx.enabled ? 'true' : 'false');
+  sfxToggle.innerHTML = `<span></span>环境与互动音效：${sfx.enabled ? '已开启' : '已静音'}`;
+}
+syncSfxUi();
+sfxToggle?.addEventListener('click', () => {
+  sfx.toggle();
+  syncSfxUi();
 });
 for (const b of document.querySelectorAll('.time-presets button')) {
   b.addEventListener('click', () => {
     world.clock.setAuto(false);
     world.clock.setHour(Number(b.dataset.hour));
+    collection.unlock('time_traveler');
   });
 }
 document.addEventListener('pointerdown', (e) => {
@@ -385,7 +694,6 @@ $('btnSkins').addEventListener('click', openSkins);
 $('btnStartSkins').addEventListener('click', openSkins);
 
 /* ---------- 全图传送 & 收藏集 ---------- */
-/** 传送界面确认后的落点执行；世界坐标由 travel-data.js 统一维护。 */
 function travelTo(id) {
   if (!world.teleportTo(id)) return;
   startOverlay.classList.add('hidden');
@@ -419,17 +727,48 @@ $('btnStart').addEventListener('click', () => {
   app.paused = false;
 });
 
-// 2.5D 视角：不再用指针锁定 / 鼠标看视角。鼠标完全解放，只用于点 UI 和（皮肤界面）拖动。
-// 相机固定俯角跟随角色，方向键/WASD 相对屏幕移动。
 input.onLockChange = null;
 
 input.onKeyDown = (e) => {
-  if (!app.authed) return; // 登录页输入框里的按键不触发游戏快捷键
+  if (!app.authed) return;
+  if (e.code === 'Enter' && app.screen === 'lobby' && !app.paused && !overlaysBusy()) {
+    e.preventDefault();
+    net.focusChat();
+    return;
+  }
+  if (e.code === 'KeyO' && app.screen === 'lobby' && !oyster.active && !ui.profileOpen && !fastTravel.isOpen && !collection.isOpen) {
+    if (ui.modalOpen) ui.closeModal();
+    else net.openRoster();
+    return;
+  }
+  if (e.code === 'KeyL' && app.screen === 'lobby' && !oyster.active && !ui.profileOpen && !fastTravel.isOpen && !collection.isOpen) {
+    if (ui.modalOpen) ui.closeModal();
+    else ui.openLeaderboard();
+    return;
+  }
+  if (e.code === 'KeyN' && app.screen === 'lobby' && !oyster.active && !ui.profileOpen && !fastTravel.isOpen && !collection.isOpen) {
+    if (ui.modalOpen) ui.closeModal();
+    else ui.openDayPanel();
+    return;
+  }
+  if (e.code === 'KeyG' && app.screen === 'lobby' && !oyster.active && !ui.profileOpen && !fastTravel.isOpen && !collection.isOpen) {
+    if (ui.modalOpen) ui.closeModal();
+    else ui.openDiscussBoard({ source: 'hotkey' });
+    return;
+  }
+  if (e.code === 'KeyI' && app.screen === 'lobby' && !oyster.active && !ui.profileOpen && !fastTravel.isOpen && !collection.isOpen) {
+    if (ui.modalOpen) ui.closeModal();
+    else ui.openIssuesBoard({ source: 'hotkey' });
+    return;
+  }
   if (e.code === 'Escape' && !timePanel.classList.contains('hidden')) {
     setTimePanel(false);
     return;
   }
-  // 全屏界面优先吃掉 Esc，避免一次按键顺带把游戏也暂停了
+  if (e.code === 'Escape' && ui.modalOpen) {
+    ui.closeModal();
+    return;
+  }
   if (e.code === 'Escape' && (fastTravel.isOpen || collection.isOpen)) {
     fastTravel.close();
     collection.close();
@@ -456,6 +795,7 @@ input.onKeyDown = (e) => {
     return;
   }
   if (e.code === 'KeyK' || e.code === 'Tab' || e.code === 'KeyB') {
+    if (ui.modalOpen) return;
     if (app.screen === 'skin') closeSkins();
     else openSkins();
   } else if (e.code === 'Escape') {
@@ -465,8 +805,6 @@ input.onKeyDown = (e) => {
       oyster.close();
       input.clearPresses();
       $('oysterWrap').classList.add('hidden');
-    } else if (ui.modalOpen) {
-      ui.closeModal();
     } else if (app.screen === 'skin') {
       closeSkins();
     } else if (app.screen === 'lobby') {
@@ -482,11 +820,9 @@ input.onKeyDown = (e) => {
   }
 };
 
-// 生蚝小游戏：画布点击 = 发射
 $('oysterCanvas').addEventListener('pointerdown', () => {
   if (oyster.active) oyster.press();
 });
-// 提前退出小游戏（手机上没有 Esc）
 $('oysterClose').addEventListener('click', () => {
   if (!oyster.active) return;
   oyster.close();
@@ -494,17 +830,15 @@ $('oysterClose').addEventListener('click', () => {
   $('oysterWrap').classList.add('hidden');
 });
 
-// 展示台拖动 / 缩放（皮肤界面）；大厅时按住鼠标拖 canvas 转视角（蛋仔派对式）
 let dragId = null;
 let dragX = 0;
 canvas.addEventListener('pointerdown', (e) => {
-  if (app.screen === 'skin') {
+  if (app.screen === 'skin' && !ui.modalOpen) {
     dragId = e.pointerId;
     dragX = e.clientX;
     showcase.dragging = true;
     canvas.classList.add('grabbing');
   } else if (app.screen === 'lobby' && !isTouch && app.authed && !overlaysBusy()) {
-    // 按住鼠标拖动转视角：不锁定指针，松开即停
     input.dragLook = true;
     canvas.classList.add('grabbing');
   }
@@ -525,10 +859,9 @@ const endDrag = (e) => {
 };
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
-// 鼠标离开窗口也要停 dragLook，不然视角一直转
 window.addEventListener('pointerup', () => { input.dragLook = false; canvas.classList.remove('grabbing'); });
 canvas.addEventListener('wheel', (e) => {
-  if (app.screen !== 'skin') return;
+  if (app.screen !== 'skin' || ui.modalOpen) return;
   e.preventDefault();
   showcase.zoomBy(e.deltaY * 0.0012);
 }, { passive: false });
@@ -552,8 +885,6 @@ function resize() {
   }
   world.resize(w, h);
   showcase.resize(w, h);
-  // 生蚝画布用固定内部分辨率（CSS 负责适配屏幕）。以前按 getBoundingClientRect 量，
-  // 而 #oysterWrap 常年 display:none，量出来是 0×0，小游戏就画不出来。
   const oc = $('oysterCanvas');
   if (oc.width !== OYSTER_W || oc.height !== OYSTER_H) {
     oc.width = OYSTER_W;
@@ -575,7 +906,6 @@ function frame(now) {
     input.touchEnabled = true;
     if (!timePanel.classList.contains('hidden') && overlaysBusy()) setTimePanel(false);
     if (oyster.active) {
-      // 小游戏期间世界暂停；清掉期间攒下的输入，回去不会突然跳一下
       input.consumeJump();
       input.consumeLook();
       input.consumePress('KeyE');
@@ -586,6 +916,7 @@ function frame(now) {
       $('oysterWrap').classList.add('hidden');
       const paused = app.paused || overlaysBusy() || !app.authed;
       world.update(dt, input, { active: !paused });
+      if (app.authed) net.update(dt);
       if (worldComposer) worldComposer.render(dt);
       else renderer.render(world.scene, world.camera);
     }
@@ -602,43 +933,90 @@ function frame(now) {
 
 const loading = $('loading');
 
-/* ---------- go ---------- */
+/* ---------- 初始化启动 ---------- */
+unlockSkinArchive(app.equippedId, true);
 updateHud();
 app.authed = !!auth.profile;
 updateProfileHud();
+ui.syncStats();
+
 if (!app.authed) {
-  // 先登录：3D 世界在后面照常渲染，登录卡片浮在上面
   startOverlay.classList.add('hidden');
   app.paused = true;
   authui.show('login');
-} else if (isTouch) {
-  $('mobile').classList.remove('hidden');
-  startOverlay.classList.add('hidden');
 } else {
-  showStart(false);
+  if (auth.profile?.skin && getSkin(auth.profile.skin) && systems.isSkinUnlocked(auth.profile.skin)) {
+    app.equippedId = auth.profile.skin;
+    app.selectedId = auth.profile.skin;
+    world.setEquipped(auth.profile.skin);
+    updateHud();
+  }
+  net.start();
+  if (isTouch) {
+    $('mobile').classList.remove('hidden');
+    startOverlay.classList.add('hidden');
+  } else {
+    showStart(false);
+  }
 }
 
-const deep = /#skin(?:=([a-z]+))?/.exec(window.location.hash);
+auth.restoreSession().then((res) => {
+  if (res.expired) {
+    app.authed = false;
+    net.stop();
+    startOverlay.classList.add('hidden');
+    $('mobile').classList.add('hidden');
+    authui.show('login');
+    return;
+  }
+  if (res.ok && res.profile) {
+    const wasAuthed = app.authed;
+    app.authed = true;
+    if (res.profile.skin && getSkin(res.profile.skin) && systems.isSkinUnlocked(res.profile.skin)) {
+      app.equippedId = res.profile.skin;
+      app.selectedId = res.profile.skin;
+      world.setEquipped(res.profile.skin);
+      updateHud();
+    }
+    updateProfileHud();
+    ui.syncStats();
+    skinui.refresh();
+    net.start();
+    if (!wasAuthed) {
+      authui.hide();
+      if (isTouch) {
+        $('mobile').classList.remove('hidden');
+        app.paused = false;
+      } else {
+        showStart(false);
+      }
+    }
+  }
+});
+
+const deep = /#skin(?:=([a-z_]+))?/.exec(window.location.hash);
 if (deep) {
   if (deep[1] && getSkin(deep[1])) app.selectedId = deep[1];
   enterSkinScreen();
 }
 
 requestAnimationFrame(frame);
+addEventListener('pagehide', () => systems.save({ immediate: true }));
 
-// 关页面前把还没落盘的 RP 存一次
-addEventListener('pagehide', () => systems.save());
+// 启动即同步 Scrapling 实时讨论流（驱动中央广场 3D 正面大屏与二楼机房摸鱼屏实时显示），并每 45 秒后台保活刷新
+auth.fetchLiveDiscuss({ refresh: false });
+setInterval(() => {
+  if (document.visibilityState === 'visible') {
+    auth.fetchLiveDiscuss({ refresh: false });
+  }
+}, 45000);
 
-// Debug hooks for automated checks. Only exposed on a local dev machine; the public
-// build has no console shortcuts to the world / save data.
 const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 if (isLocal) {
-  // rAF is throttled to zero in background tabs, so automated checks pump frames by
-  // hand and read the pixels straight off the canvas (same task => buffer intact)
   window.__zPump = (steps = 1, dt = 1 / 30) => {
     for (let i = 0; i < steps; i++) frame(last + (i + 1) * dt * 1000);
     return true;
   };
   window.__zShot = () => canvas.toDataURL('image/jpeg', 0.85);
-  window.__zDebug = { world, systems, ui, oyster, auth };
+  window.__zDebug = { world, systems, ui, oyster, auth, skinui };
 }

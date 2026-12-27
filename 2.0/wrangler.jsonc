@@ -1,0 +1,29 @@
+{
+  "name": "cj2024",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./",
+    "binding": "ASSETS"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REALM",
+        "class_name": "RealmDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RealmDO"]
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "cj2024.shuan.uk",
+      "custom_domain": true
+    }
+  ]
+}

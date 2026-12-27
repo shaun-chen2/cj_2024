@@ -1,5 +1,20 @@
 import * as THREE from 'three';
-import { toonMat, outline, clamp, damp } from '../util.js';
+import { toonMat, outline, canvasTexture, clamp, damp } from '../util.js';
+
+let _shadowTex = null;
+function contactShadowTex() {
+  if (!_shadowTex) {
+    _shadowTex = canvasTexture(128, 128, (ctx, w, h) => {
+      const g = ctx.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
+      g.addColorStop(0, 'rgba(10, 15, 28, 0.46)');
+      g.addColorStop(0.55, 'rgba(10, 15, 28, 0.22)');
+      g.addColorStop(1, 'rgba(10, 15, 28, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    });
+  }
+  return _shadowTex;
+}
 
 /**
  * Proportions traced from the sketches (metres, ~1.8 m tall):
@@ -189,6 +204,21 @@ export class Stickman {
     this.rig.root.traverse((o) => {
       if (o.isMesh) o.castShadow = !o.userData.outline && !o.material.transparent;
     });
+
+    // 脚底柔和接触阴影贴片：室内与夜间也能清晰感知落脚深度，随跳跃离地高度平滑缩放淡出
+    this.contactShadow = new THREE.Mesh(
+      geo('contactShadowDisc', () => new THREE.PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2)),
+      new THREE.MeshBasicMaterial({
+        map: contactShadowTex(),
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      }),
+    );
+    this.contactShadow.position.y = 0.018;
+    this.contactShadow.castShadow = false;
+    this.contactShadow.receiveShadow = false;
+    this.rig.root.add(this.contactShadow);
   }
 
   get object() {
@@ -292,6 +322,14 @@ export class Stickman {
       out.rArmS += 0.25 * l;
     }
     applyPose(this.rig, out);
+
+    if (this.contactShadow) {
+      const airH = Math.max(0, Number(st.airHeight) || 0);
+      const k = clamp(1 - airH / 2.6, 0.25, 1);
+      this.contactShadow.position.y = 0.018 - airH;
+      this.contactShadow.scale.setScalar(k * (1 + (1 - k) * 0.25));
+      this.contactShadow.material.opacity = st.hideShadow ? 0 : 0.72 * k * k;
+    }
 
     this.def.update?.(this, dt, st);
   }

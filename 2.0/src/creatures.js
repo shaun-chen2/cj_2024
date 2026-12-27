@@ -76,6 +76,23 @@ export function melonMesh(tier, { faceOn = true } = {}) {
   leaf.position.set(0.08, t.size * 1.2, 0);
   sprout.add(stem, leaf);
   g.add(sprout);
+  if (t.size >= 0.32) {
+    const halo = new THREE.Mesh(
+      geo(`mHalo${t.size}`, () => new THREE.TorusGeometry(t.size * 1.18, 0.014, 8, 28).rotateX(Math.PI / 2)),
+      new THREE.MeshBasicMaterial({ color: t.size >= 0.42 ? 0xffd24a : 0x67e8f9, toneMapped: false }),
+    );
+    halo.position.y = t.size * 0.12;
+    g.add(halo);
+  }
+  if (t.size >= 0.42) {
+    const crown = new THREE.Mesh(
+      geo('mMiniCrown', () => new THREE.ConeGeometry(0.085, 0.11, 5)),
+      toonMat(0xffc53d),
+    );
+    crown.position.set(-0.07, t.size * 1.12, 0);
+    crown.rotation.z = 0.25;
+    g.add(crown);
+  }
   if (faceOn) face(g, t.size);
   return g;
 }
@@ -95,38 +112,101 @@ export function oysterMesh(tier, { faceOn = true } = {}) {
   const pearl = new THREE.Mesh(geo(`oshP${t.size}`, () => new THREE.SphereGeometry(t.size * 0.5, 14, 10)), toonMat(t.color));
   pearl.position.y = t.size * 0.3;
   g.add(pearl);
+  if (t.size >= 0.29) {
+    const ring = new THREE.Mesh(
+      geo(`oHalo${t.size}`, () => new THREE.TorusGeometry(t.size * 0.85, 0.012, 8, 26).rotateX(Math.PI / 2)),
+      new THREE.MeshBasicMaterial({ color: t.size >= 0.38 ? 0xffd24a : 0x7dd3fc, toneMapped: false }),
+    );
+    ring.position.y = t.size * 0.42;
+    g.add(ring);
+  }
   if (faceOn) face(g, t.size * 0.5, { smile: t.size > 0.18 });
   return g;
 }
 
-/** 鸡 / 鸭 / 鹅 for the pen. */
+/** 鸡 / 鸭 / 鹅（带可扇动双翼与呆萌瞪眼，贴脸扑腾时张力拉满）。 */
 export function birdMesh(kind) {
-  const palette = { chicken: [0xffffff, 0xe5534b, 0xe8a13c], duck: [0xf7dc6f, 0xe8a13c, 0xf7dc6f], goose: [0xf5f5f0, 0xe8a13c, 0xdfe8ef] };
-  const [body, beak, wing] = palette[kind] || palette.chicken;
-  const s = kind === 'goose' ? 1.25 : kind === 'duck' ? 0.9 : 1;
+  const palette = {
+    chicken: [0xffffff, 0xe5534b, 0xf2e6d8],
+    duck: [0xf7dc6f, 0xe8832a, 0xf2c94c],
+    goose: [0xf5f5f0, 0xff7f2a, 0xe2ebf2],
+  };
+  const [body, beak, wingCol] = palette[kind] || palette.chicken;
+  const s = kind === 'goose' ? 1.28 : kind === 'duck' ? 0.94 : 1.02;
   const g = new THREE.Group();
-  const b = new THREE.Mesh(geo(`bBody${kind}`, () => new THREE.SphereGeometry(0.22, 14, 10)), toonMat(body));
-  b.scale.set(1, 0.85, 1.25);
+  const bodyMat = toonMat(body);
+  const wingMat = toonMat(wingCol);
+  const beakMat = toonMat(beak);
+
+  const b = new THREE.Mesh(geo(`bBody${kind}`, () => new THREE.SphereGeometry(0.22, 14, 10)), bodyMat);
+  b.scale.set(1, 0.86, 1.26);
   b.position.y = 0.26;
-  const head = new THREE.Mesh(geo(`bHead${kind}`, () => new THREE.SphereGeometry(0.13, 12, 8)), toonMat(body));
-  head.position.set(0, kind === 'goose' ? 0.62 : 0.5, 0.14);
-  const bk = new THREE.Mesh(geo('bBeak', () => new THREE.ConeGeometry(0.045, 0.14, 8)), toonMat(beak));
-  bk.rotation.x = Math.PI / 2;
-  bk.position.set(0, head.position.y - 0.01, 0.28);
-  const tail = new THREE.Mesh(geo('bTail', () => new THREE.ConeGeometry(0.08, 0.18, 6)), toonMat(wing));
-  tail.rotation.x = -Math.PI / 2.4;
-  tail.position.set(0, 0.34, -0.26);
-  g.add(b, head, bk, tail);
+
+  const headY = kind === 'goose' ? 0.64 : 0.5;
+  if (kind === 'goose') {
+    const neck = new THREE.Mesh(geo('bNeckGoose', () => new THREE.CylinderGeometry(0.068, 0.085, 0.28, 10)), bodyMat);
+    neck.position.set(0, 0.46, 0.12);
+    neck.rotation.x = 0.22;
+    g.add(neck);
+  }
+  const head = new THREE.Mesh(geo(`bHead${kind}`, () => new THREE.SphereGeometry(0.135, 12, 10)), bodyMat);
+  head.position.set(0, headY, 0.15);
+
+  for (const sx of [-1, 1]) {
+    const eyeW = new THREE.Mesh(geo('bEyeW', () => new THREE.SphereGeometry(0.042, 10, 8)), WHITE());
+    eyeW.position.set(sx * 0.095, headY + 0.03, 0.235);
+    const pupil = new THREE.Mesh(geo('bEyeP', () => new THREE.SphereGeometry(0.023, 8, 6)), DARK());
+    pupil.position.set(sx * 0.102, headY + 0.03, 0.268);
+    g.add(eyeW, pupil);
+  }
+
+  const bkTop = new THREE.Mesh(geo('bBeak', () => new THREE.ConeGeometry(0.048, 0.15, 8)), beakMat);
+  bkTop.rotation.x = Math.PI / 2 - 0.12;
+  bkTop.position.set(0, headY + 0.005, 0.29);
+  const bkBot = new THREE.Mesh(geo('bBeakBot', () => new THREE.ConeGeometry(0.038, 0.12, 8)), beakMat);
+  bkBot.rotation.x = Math.PI / 2 + 0.22;
+  bkBot.position.set(0, headY - 0.032, 0.275);
+
+  const tail = new THREE.Mesh(geo('bTail', () => new THREE.ConeGeometry(0.085, 0.2, 6)), wingMat);
+  tail.rotation.x = -Math.PI / 2.3;
+  tail.position.set(0, 0.35, -0.27);
+  g.add(b, head, bkTop, bkBot, tail);
+
+  const wingGeo = geo('bWingFlap', () => new THREE.BoxGeometry(0.28, 0.045, 0.24));
+  const wings = [];
+  for (const sx of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx * 0.17, 0.3, 0.02);
+    const wm = new THREE.Mesh(wingGeo, wingMat);
+    wm.position.set(sx * 0.13, 0, -0.02);
+    wm.rotation.y = -sx * 0.18;
+    pivot.add(wm);
+    g.add(pivot);
+    wings.push({ pivot, side: sx });
+  }
+  g.userData.wings = wings;
+
   const legMat = toonMat(0xe8a13c);
   for (const sx of [-1, 1]) {
     const leg = new THREE.Mesh(geo('bLeg', () => new THREE.CylinderGeometry(0.018, 0.018, 0.14, 6)), legMat);
-    leg.position.set(sx * 0.07, 0.07, 0.02);
-    g.add(leg);
+    leg.position.set(sx * 0.075, 0.07, 0.02);
+    const foot = new THREE.Mesh(geo('bFoot', () => new THREE.BoxGeometry(0.065, 0.02, 0.09)), legMat);
+    foot.position.set(sx * 0.075, 0.012, 0.045);
+    g.add(leg, foot);
   }
   if (kind === 'chicken') {
-    const comb = new THREE.Mesh(geo('bComb', () => new THREE.SphereGeometry(0.05, 6, 5)), toonMat(0xe5534b));
-    comb.position.set(0, head.position.y + 0.13, 0.1);
-    g.add(comb);
+    for (let c = 0; c < 3; c++) {
+      const comb = new THREE.Mesh(geo('bComb', () => new THREE.SphereGeometry(0.044, 7, 6)), toonMat(0xe5534b));
+      comb.position.set(0, headY + 0.125 - c * 0.012, 0.15 - c * 0.048);
+      g.add(comb);
+    }
+    const wattle = new THREE.Mesh(geo('bWattle', () => new THREE.SphereGeometry(0.032, 6, 5)), toonMat(0xe5534b));
+    wattle.position.set(0, headY - 0.075, 0.23);
+    g.add(wattle);
+  } else if (kind === 'goose') {
+    const knob = new THREE.Mesh(geo('bKnob', () => new THREE.SphereGeometry(0.038, 7, 6)), toonMat(0xff5a1f));
+    knob.position.set(0, headY + 0.055, 0.255);
+    g.add(knob);
   }
   g.scale.setScalar(s);
   g.traverse((o) => {

@@ -138,12 +138,19 @@ export class Input {
   }
 
   /* ---------- touch: floating joystick on the left, look-drag anywhere else ---------- */
-  _setupTouch({ joyBase, joyKnob, jumpBtn, actBtn }) {
+  _setupTouch({ joyBase, joyKnob, jumpBtn, actBtn, slashBtn, quakeBtn }) {
     const joy = { id: null, ox: 0, oy: 0 };
     const lookT = { id: null, x: 0, y: 0 };
     const R = 48; // joystick radius in px for full deflection
     const LOOK_GAIN = 2.2;
-    const isUI = (t) => !!(t.target && t.target.closest && t.target.closest('button, #startOverlay, #skinScreen'));
+    const isUI = (t) =>
+      !!(
+        t.target &&
+        t.target.closest &&
+        t.target.closest(
+          'button, input, textarea, a, label, #startOverlay, #skinScreen, #authScreen, #modal, #profileScreen, #teleportScreen, #collectionScreen, #oysterWrap, #chatWidget, #timePanel',
+        )
+      );
 
     if (jumpBtn) {
       const down = (e) => {
@@ -162,24 +169,28 @@ export class Input {
       jumpBtn.addEventListener('touchcancel', up, { passive: false });
     }
 
-    if (actBtn) {
-      // 手机上没有 E 键：这个按钮代替「互动 / 拾取 / 进店」
-      const act = (e) => {
+    const bindTapKey = (btn, code) => {
+      if (!btn) return;
+      const tap = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        actBtn.classList.add('on');
-        this.press('KeyE');
+        btn.classList.add('on');
+        this.press(code);
       };
-      const actUp = () => actBtn.classList.remove('on');
-      actBtn.addEventListener('touchstart', act, { passive: false });
-      actBtn.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'touch') return; // touchstart already handled it
+      const tapUp = () => btn.classList.remove('on');
+      btn.addEventListener('touchstart', tap, { passive: false });
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch') return;
         e.preventDefault();
-        this.press('KeyE');
+        this.press(code);
       });
-      actBtn.addEventListener('touchend', actUp);
-      actBtn.addEventListener('touchcancel', actUp);
-    }
+      btn.addEventListener('touchend', tapUp);
+      btn.addEventListener('touchcancel', tapUp);
+    };
+
+    bindTapKey(actBtn, 'KeyE');
+    bindTapKey(slashBtn, 'KeyF');
+    bindTapKey(quakeBtn, 'KeyQ');
 
     window.addEventListener('touchstart', (e) => {
       if (!this.touchEnabled) return;
