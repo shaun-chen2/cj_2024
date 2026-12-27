@@ -52,12 +52,20 @@ function parseHydroContext(rawText) {
   return {};
 }
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Scrapling-Key',
+  'Access-Control-Max-Age': '86400',
+};
+
 function jsonResp(obj, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(obj), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      ...CORS_HEADERS,
       ...extraHeaders,
     },
   });
@@ -1394,6 +1402,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
       const id = env.REALM.idFromName('cj2024-main-realm');
       const stub = env.REALM.get(id);
       return stub.fetch(request);

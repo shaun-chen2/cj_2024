@@ -1,9 +1,9 @@
-// 线上功能配置。
-//  serverUrl：游戏服务器的地址（server/server.mjs）。
-//    · 留空 = 同源（用 node server/server.mjs 启动游戏时自动生效，推荐）
-//    · 前后端分离部署时填服务器地址，例如 "https://api.example.com"
-//  GitHub OAuth 登录由服务器环境变量控制（GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET），
-//  其中 redirect_uri 填 <serverUrl>/api/auth/github/callback
+// 线上功能配置：
+//  - 同源部署（cj2024.shuan.uk 或本地 node server/server.mjs）默认留空 '' 走当前域名
+//  - GitHub Pages (*.github.io) 或静态预览域名访问时，自动跨域直连线上联机服务器 cj2024.shuan.uk
+const _host = typeof window !== 'undefined' && window.location ? window.location.hostname : '';
+const _isStaticPages = /\.(github\.io|githack\.com|pages\.dev)$/i.test(_host);
+
 window.GAME_CONFIG = {
-  serverUrl: '',
+  serverUrl: _isStaticPages ? ['https:', '', 'cj2024.shuan.uk'].join('/') : '',
 };
