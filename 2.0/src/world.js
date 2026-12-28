@@ -1015,7 +1015,8 @@ export class World {
         glow.position.set(px, 2.85, gz);
         archGroup.add(glow);
       }
-      this.circles.push({ x: px, z: 23, r: 0.46, h: 5.5 });
+      this.circles.push({ x: px, z: 23, r: 0.34, h: 5.5, pad: 0.24 });
+      this.circles.push({ x: px, z: 23, r: 0.56, h: 0.38, pad: 0.22, standH: 0.58, standR: 0.88 });
     }
     const lowerBeam = new THREE.Mesh(new THREE.BoxGeometry(23.4, 0.36, 0.58), archMat);
     lowerBeam.position.set(0, 5.55, 23);
@@ -1089,8 +1090,10 @@ export class World {
     }
     shadows(f);
     this.scene.add(f);
-    // 外池沿阻挡平走穿模，但允许高手连跳逐级登上喷泉顶端触发「雷电法王·碎片②」
-    this.circles.push({ x: 0, z: 0, r: 2.85, h: 0.56 });
+    // 三层喷泉分层侧碰与顶面站立平台（一级池沿 0.58m -> 二级水盘 1.38m -> 顶端喷口 2.45m，触发「雷电法王·碎片②」）
+    this.circles.push({ x: 0, z: 0, r: 2.62, h: 0.38, pad: 0.24, standH: 0.58, standR: 2.98 });
+    this.circles.push({ x: 0, z: 0, r: 1.22, minY: 0.48, h: 1.18, pad: 0.22, standH: 1.38, standR: 1.56 });
+    this.circles.push({ x: 0, z: 0, r: 0.28, minY: 1.28, h: 2.24, pad: 0.22, standH: 2.45, standR: 0.72 });
 
     // 王朝纪事碑（中央广场每日剧情签到与「下一天」推进交互台）
     const mon = new THREE.Group();
@@ -1125,7 +1128,8 @@ export class World {
     mon.add(mBase, mCol, mCap, book);
     shadows(mon);
     this.scene.add(mon, mRing, mTag);
-    this.circles.push({ x: mx, z: mz, r: 0.68, h: 1.7 });
+    this.circles.push({ x: mx, z: mz, r: 0.64, h: 0.24, pad: 0.2, standH: 0.42, standR: 0.94 });
+    this.circles.push({ x: mx, z: mz, r: 0.42, minY: 0.32, h: 1.28, pad: 0.2, standH: 1.48, standR: 0.72 });
     this.interactables.push({
       x: mx,
       z: mz,
@@ -1312,7 +1316,8 @@ export class World {
       }
       shadows(planter);
       this.scene.add(planter);
-      this.circles.push({ x, z, r: 1.32, h: 0.85 });
+      this.circles.push({ x, z, r: 1.22, h: 0.28, pad: 0.22, standH: 0.48, standR: 1.54 });
+      this.circles.push({ x, z, r: 0.82, minY: 0.38, h: 0.7, pad: 0.2, standH: 0.9, standR: 1.14 });
     }
   }
 
@@ -1478,7 +1483,7 @@ export class World {
 
       const display = { goods: g, product, ring, tag, pulse: 0, baseY: 1.18 };
       this.shopDisplays.push(display);
-      this.circles.push({ x, z: zz, r: 0.6, h: 0.85 });
+      this.circles.push({ x, z: zz, r: 0.52, h: 0.62, pad: 0.22, standH: 0.82, standR: 0.84 });
       this.interactables.push({
         x, z: zz, r: 1.85, area: 'world',
         label: () => (g.cost ? `购买 ${g.name} · ${g.cost} RP` : `查看 ${g.name}`),
@@ -1966,7 +1971,7 @@ export class World {
       cap.position.set((x0 + x1) / 2, h2 + 0.05, (z0 + z1) / 2);
       this.scene.add(w, cap);
       const bb = { minX: Math.min(x0, x1) - 0.25, maxX: Math.max(x0, x1) + 0.25, minZ: Math.min(z0, z1) - 0.25, maxZ: Math.max(z0, z1) + 0.25 };
-      this.walls.push(bb);
+      this.walls.push({ ...bb, h: h2 - 0.14, standH: h2 + 0.08, pad: 0.28 });
       this.viewBoxes.push({ ...bb, h: h2 + 1.2 }); // 小区围墙也挡镜头
     };
     addWall(-26, -18, -3, -18);
@@ -2107,6 +2112,8 @@ export class World {
       rock.position.set(bx, 0.22 * bs, bz);
       shadows(rock);
       this.scene.add(rock);
+      const rockTop = Number((0.46 * bs).toFixed(2));
+      this.circles.push({ x: bx, z: bz, r: 0.36 * bs, h: Math.max(0.14, rockTop - 0.2), pad: 0.18, standH: rockTop, standR: 0.36 * bs + 0.28 });
       for (let k = 0; k < 4; k++) {
         const reed = new THREE.Group();
         reed.position.set(bx + (rLake() - 0.5) * 1.4, 0.04, bz - 0.3 + (rLake() - 0.5) * 0.8);
@@ -2290,7 +2297,7 @@ export class World {
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.62, 0.55, 10), paint(0xb8b2c5));
       base.position.set(-27.5, 0.28, z);
       gate.add(base);
-      this.circles.push({ x: -27.5, z, r: 0.58, h: 1 });
+      this.circles.push({ x: -27.5, z, r: 0.52, h: 0.36, pad: 0.22, standH: 0.56, standR: 0.84 });
     }
     const blossomGeo = new THREE.SphereGeometry(0.15, 9, 7);
     for (let i = 0; i < 18; i++) {
@@ -2449,6 +2456,7 @@ export class World {
     stele.add(sPed, sBody, sFace);
     shadows(stele);
     this.scene.add(stele);
+    this.circles.push({ x: -50.65, z: 1.85, r: 0.34, h: 1.08, pad: 0.18, standH: 1.28, standR: 0.62 });
 
     let treePressCount = 0;
     this.interactables.push({
@@ -2993,7 +3001,7 @@ export class World {
       }
       shadows(rack);
       this.scene.add(rack);
-      this.circles.push({ x: sx, z: 78, r: 0.75, h: 1.8 });
+      this.circles.push({ x: sx, z: 78, r: 0.56, h: 1.08, pad: 0.22, standH: 1.28, standR: 0.88 });
     }
 
     const spots = [
@@ -3011,7 +3019,7 @@ export class World {
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 7), new THREE.MeshBasicMaterial({ color: 0xff9f43, toneMapped: false }));
       flame.position.set(x, 1.92, z);
       this.scene.add(stump, torch, flame);
-      this.circles.push({ x, z, r: 0.55, h: 1.6 });
+      this.circles.push({ x, z, r: 0.44, h: 0.6, pad: 0.22, standH: 0.82, standR: 0.76 });
     }
   }
 
@@ -3601,7 +3609,7 @@ export class World {
       dBottle.position.set(dx0, Y + 1.26, dz0);
       disp.add(dBody, dRecess, dBottle);
       g.add(disp);
-      addBox(rx + 5.12, rx + 5.8, dz0 - 0.28, dz0 + 0.28);
+      addBox(rx + 5.12, rx + 5.8, dz0 - 0.28, dz0 + 0.28, 1.3, 1.5, 0.18);
 
       // 西墙：休息双人沙发 + 角落绿植盆栽 + 阅读落地灯
       const sofa = new THREE.Group();
@@ -3666,7 +3674,7 @@ export class World {
       }
       plant.add(pot, stem);
       g.add(plant);
-      addBox(rx - 5.65, rx - 4.88, rz - 4.1, rz - 3.4);
+      addBox(rx - 5.56, rx - 4.88, rz - 4.08, rz - 3.42, 0.84, 1.04, 0.16);
 
       // 老滚木名场面彩蛋：自习室过道地板上乱拉的插线板与绊脚延长电线（第一次踩上去被绊倒必得「雷电法王·碎片①」）
       const wireGroup = new THREE.Group();
@@ -3848,7 +3856,7 @@ export class World {
       petsGroup.position.set(rx, Y + 1.3, rz - 4.26);
       tank.add(stand, sandBed, glassBox, waterBox, topHood, ledBar, petsGroup);
       g.add(tank);
-      addBox(rx - 1.26, rx + 1.26, rz - 4.8, rz - 3.76);
+      addBox(rx - 1.26, rx + 1.26, rz - 4.8, rz - 3.76, 1.74, 1.94, 0.2);
     }
 
     // 角落落地灯（带底座与暖光）
@@ -4275,7 +4283,7 @@ export class World {
   }
 
   inWater(x, z) {
-    return z < -57 && Math.abs(x) < 30 && (x / 26) ** 2 + ((z + 70) / 13) ** 2 < 1.3;
+    return z < -57.4 && Math.abs(x) < 26 && (x / 26) ** 2 + ((z + 70) / 13) ** 2 < 0.96;
   }
 
   collide(p) {
@@ -4284,10 +4292,11 @@ export class World {
       const firstBlockedStep = clamp(Math.floor((p.y + 0.5) / 0.3), 0, 12);
       for (let pass = 0; pass < 2; pass++) {
         for (const c of this.circles) {
-          if (p.y > c.h) continue;
+          if (c.minY != null && p.y < c.minY) continue;
+          if (p.y >= c.h) continue;
           const dx = p.x - c.x;
           const dz = p.z - c.z;
-          const rr = c.r + 0.3;
+          const rr = c.r + (c.pad ?? 0.3);
           const d2 = dx * dx + dz * dz;
           if (d2 < rr * rr && d2 > 1e-8) {
             const d = Math.sqrt(d2);
@@ -4313,7 +4322,8 @@ export class World {
           }
         }
         for (const w of this.walls) {
-          pushOutBox(p, w.minX, w.maxX, w.minZ, w.maxZ, 0.36);
+          if (w.h != null && p.y >= w.h) continue;
+          pushOutBox(p, w.minX, w.maxX, w.minZ, w.maxZ, w.pad ?? 0.36);
         }
         // 外挂楼梯侧壁实体阻挡：一楼只能从西侧第一级台阶拾级而上，不能从侧面穿进高台阶体块
         if (firstBlockedStep < 12) {
@@ -4512,16 +4522,16 @@ export class World {
   groundHeight() {
     const p = this.player;
     const { x, z, y } = p;
+    const yTol = p.vy > 0.25 ? 0.04 : 0.24;
     if (this.area !== 'world') {
       const room = this.rooms[this.area];
       let best = ROOM_Y;
-      const yTol = p.vy > 0.25 ? 0.03 : 0.2;
       if (room?.boxes) {
         for (const b of room.boxes) {
           if (b.standH == null) continue;
           if (p.catchingChair && b !== p.catchingChair && b.standH > p.catchingChair.standH) continue;
           const topY = ROOM_Y + b.standH;
-          const margin = b.chair ? 0.2 : b.standH >= 0.7 ? 0.12 : 0.2;
+          const margin = b.chair ? 0.2 : b.standH >= 0.7 ? 0.14 : 0.2;
           if (
             x >= b.minX - margin &&
             x <= b.maxX + margin &&
@@ -4535,38 +4545,50 @@ export class World {
       }
       return best;
     }
+    let best = 0;
     if (
       ((x > 16.45 && x < 20.85 && z > 21.95 && z <= 23.28) ||
         (x >= 19.92 && x < 20.85 && z > 23.25 && z < 24.48)) &&
       y >= 3.05
     ) {
-      return 3.6;
+      best = Math.max(best, 3.6);
     }
     if (z > 23.25 && z < 24.45 && x > 14.4 && x < 19.92) {
       const stepH = clamp(Math.floor((x - 14.4) / 0.46) + 1, 1, 12) * 0.3;
-      if (y + 0.52 >= stepH) return stepH;
+      if (y + 0.52 >= stepH) best = Math.max(best, stepH);
     }
-    const fr = Math.hypot(x, z);
-    if (fr < 0.65 && y >= 1.95) return 2.48;
-    if (fr < 1.48 && y >= 0.98) return 1.35;
-    if (fr < 2.86 && y >= 0.35) return 0.58;
-    if ((Math.abs(x) < 0.9 && z <= -57.5 && z >= -64.0) || (Math.abs(x) < 1.75 && z < -63.75 && z >= -65.45)) {
-      if (y >= 0.15) return 0.56;
+    if ((Math.abs(x) < 0.95 && z <= -57.45 && z >= -64.0) || (Math.abs(x) < 1.8 && z < -63.7 && z >= -65.5)) {
+      if (y >= 0.15) best = Math.max(best, 0.56);
     }
-    const benchYTol = p.vy > 0.25 ? 0.03 : 0.2;
+    for (const c of this.circles) {
+      if (c.standH == null) continue;
+      const sr = c.standR ?? c.r + (c.pad ?? 0.3) + 0.08;
+      if (Math.hypot(x - c.x, z - c.z) <= sr && y >= c.standH - yTol) {
+        if (c.standH > best) best = c.standH;
+      }
+    }
+    for (const w of this.walls) {
+      if (w.standH == null) continue;
+      const m = (w.pad ?? 0.28) + 0.06;
+      if (x >= w.minX - m && x <= w.maxX + m && z >= w.minZ - m && z <= w.maxZ + m && y >= w.standH - yTol) {
+        if (w.standH > best) best = w.standH;
+      }
+    }
     for (const b of this.benches) {
       const dx = x - b.x;
       const dz = z - b.z;
       const lx = dx * b.cos - dz * b.sin;
       const lz = dx * b.sin + dz * b.cos;
-      if (Math.abs(lx) <= b.halfW + 0.18 && Math.abs(lz) <= b.halfD + 0.2 && y >= b.seatH - benchYTol) {
-        return b.seatH;
+      if (Math.abs(lx) <= b.halfW + 0.18 && Math.abs(lz) <= b.halfD + 0.2 && y >= b.seatH - yTol) {
+        if (b.seatH > best) best = b.seatH;
       }
     }
     for (const b of this.lakeBuoys) {
-      if (Math.hypot(x - b.x, z - b.z) < 0.62 && y >= 0.12) return 0.46;
+      if (Math.hypot(x - b.x, z - b.z) < 0.65 && y >= 0.12) {
+        if (0.46 > best) best = 0.46;
+      }
     }
-    return 0;
+    return best;
   }
 
   /* ================= 主循环 ================= */
@@ -4715,55 +4737,47 @@ export class World {
       sfx.jump();
       this.spawnRingPulse(p.x, this.groundY + 0.04, p.z, { color: 0xf8fafc, range: 0.72, dur: 0.24, opacity: 0.42 });
     }
-    if (!this.swimming) {
-      p.vy = Math.max(-22, p.vy - GRAVITY * dt);
-      p.y += p.vy * dt;
-      if (this.area !== 'world' && p.y > ROOM_Y + 2.35) {
-        p.y = ROOM_Y + 2.35;
-        if (p.vy > 0) p.vy = 0;
-      }
-      // 地面起跳吸附上椅：从地面跳向长椅/转椅/餐椅时全程稳稳承接到座面中央，彻底消除擦边滑落与冲过头
-      if (!p.grounded) {
-        if (this.area === 'world' && (p.jumpOriginY ?? 0) <= 0.12 && p.y >= 0.2) {
-          if (!p.catchingBench) {
-            for (const b of this.benches) {
-              const dx = p.x - b.x;
-              const dz = p.z - b.z;
-              const lx = dx * b.cos - dz * b.sin;
-              const lz = dx * b.sin + dz * b.cos;
-              if (Math.abs(lx) <= b.halfW + 0.16 && Math.abs(lz) <= b.halfD + 0.2) {
-                p.catchingBench = b;
-                break;
-              }
+    // 地面起跳吸附上椅：在水平积分前平滑收敛速度到座面中央，随后先执行水平移动与碰撞、再执行竖直落体承接（杜绝落地帧因 y 先跌破顶面而被侧面碰撞弹出）
+    if (!this.swimming && !p.grounded) {
+      if (this.area === 'world' && (p.jumpOriginY ?? 0) <= 0.12 && p.y >= 0.16) {
+        if (!p.catchingBench) {
+          for (const b of this.benches) {
+            const dx = p.x - b.x;
+            const dz = p.z - b.z;
+            const lx = dx * b.cos - dz * b.sin;
+            const lz = dx * b.sin + dz * b.cos;
+            if (Math.abs(lx) <= b.halfW + 0.16 && Math.abs(lz) <= b.halfD + 0.2) {
+              p.catchingBench = b;
+              break;
             }
           }
-          const cb = p.catchingBench;
-          if (cb) {
-            const dx = p.x - cb.x;
-            const dz = p.z - cb.z;
-            const lx = clamp(dx * cb.cos - dz * cb.sin, -cb.halfW + 0.06, cb.halfW - 0.06);
-            const targetLz = clamp(dx * cb.sin + dz * cb.cos, -0.08, 0.08);
-            const tx = cb.x + lx * cb.cos + targetLz * cb.sin;
-            const tz = cb.z - lx * cb.sin + targetLz * cb.cos;
-            p.vx = damp(p.vx, (tx - p.x) * 8.5, 18, dt);
-            p.vz = damp(p.vz, (tz - p.z) * 8.5, 18, dt);
-          }
-        } else if (this.area !== 'world' && (p.jumpOriginY ?? ROOM_Y) <= ROOM_Y + 0.12 && p.y >= ROOM_Y + 0.2) {
-          const room = this.rooms[this.area];
-          if (!p.catchingChair && room?.boxes) {
-            for (const b of room.boxes) {
-              if (!b.chair) continue;
-              if (Math.abs(p.x - b.cx) <= 0.46 && Math.abs(p.z - b.cz) <= 0.46) {
-                p.catchingChair = b;
-                break;
-              }
+        }
+        const cb = p.catchingBench;
+        if (cb) {
+          const dx = p.x - cb.x;
+          const dz = p.z - cb.z;
+          const lx = clamp(dx * cb.cos - dz * cb.sin, -cb.halfW + 0.06, cb.halfW - 0.06);
+          const targetLz = clamp(dx * cb.sin + dz * cb.cos, -0.08, 0.08);
+          const tx = cb.x + lx * cb.cos + targetLz * cb.sin;
+          const tz = cb.z - lx * cb.sin + targetLz * cb.cos;
+          p.vx = damp(p.vx, (tx - p.x) * 8.5, 18, dt);
+          p.vz = damp(p.vz, (tz - p.z) * 8.5, 18, dt);
+        }
+      } else if (this.area !== 'world' && (p.jumpOriginY ?? ROOM_Y) <= ROOM_Y + 0.12 && p.y >= ROOM_Y + 0.16) {
+        const room = this.rooms[this.area];
+        if (!p.catchingChair && room?.boxes) {
+          for (const b of room.boxes) {
+            if (!b.chair) continue;
+            if (Math.abs(p.x - b.cx) <= 0.46 && Math.abs(p.z - b.cz) <= 0.46) {
+              p.catchingChair = b;
+              break;
             }
           }
-          const cc = p.catchingChair;
-          if (cc) {
-            p.vx = damp(p.vx, (cc.cx - p.x) * 9, 18, dt);
-            p.vz = damp(p.vz, (cc.cz - p.z) * 9, 18, dt);
-          }
+        }
+        const cc = p.catchingChair;
+        if (cc) {
+          p.vx = damp(p.vx, (cc.cx - p.x) * 9, 18, dt);
+          p.vz = damp(p.vz, (cc.cz - p.z) * 9, 18, dt);
         }
       }
     }
@@ -4771,7 +4785,16 @@ export class World {
     p.z += p.vz * dt;
     this.collide(p);
 
-    // 地面高度按移动后的位置算（上楼梯与跳上长椅/转椅/书桌时每帧实时承接）
+    if (!this.swimming) {
+      p.vy = Math.max(-22, p.vy - GRAVITY * dt);
+      p.y += p.vy * dt;
+      if (this.area !== 'world' && p.y > ROOM_Y + 2.35) {
+        p.y = ROOM_Y + 2.35;
+        if (p.vy > 0) p.vy = 0;
+      }
+    }
+
+    // 地面高度按移动后的位置算（喷泉三级平台、草丛花坛、展台、礁石、木桩、楼梯与室内外全家具实时稳稳承接）
     const gh = this.groundHeight();
     this.groundY = gh;
     if (this.swimming) {
