@@ -672,6 +672,7 @@ export class World {
     this.scene = new THREE.Scene();
     this.scene.environment = envTex;
     this.scene.fog = new THREE.Fog(DAY.fog.getHex(), 70, 330);
+    this.baseFov = 55;
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 800);
     this.circles = []; // round props the player bumps into
     this.benches = []; // 户外可跳上站立的长椅 (OBB)
@@ -4593,8 +4594,15 @@ export class World {
 
   /* ================= 主循环 ================= */
 
+  setBaseFov(deg) {
+    const f = clamp(Number(deg) || 55, 40, 110);
+    this.baseFov = f;
+    this.camera.fov = f;
+    this.camera.updateProjectionMatrix();
+  }
+
   resize(w, h) {
-    this.camera.aspect = w / h;
+    this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
   }
 
@@ -5222,8 +5230,9 @@ export class World {
           for (const w of wings) w.pivot.rotation.z = damp(w.pivot.rotation.z, 0, 12, dt);
         }
       }
-      if (Math.abs(cam.fov - 55) > 0.05) {
-        cam.fov = damp(cam.fov, 55, 14, dt);
+      const baseFov = this.baseFov || 55;
+      if (Math.abs(cam.fov - baseFov) > 0.05) {
+        cam.fov = damp(cam.fov, baseFov, 14, dt);
         cam.updateProjectionMatrix();
       }
       return;
@@ -5245,8 +5254,9 @@ export class World {
     this.poultryFrenzyT = Math.max(0, this.poultryFrenzyT - dt);
     const mult = (this.poultryFrenzyT > 0 ? 1.85 : 1.0) + this.poultryShockT * 0.65;
 
-    // 镜头广角呼吸冲击 + 贴脸扑腾微震屏
-    const wantFov = 55 + this.poultryShockT * 7.5 + Math.sin(this.time * 19) * 1.1;
+    // 镜头广角呼吸冲击 + 贴脸扑腾微震屏（基于玩家设定的 baseFov 动态叠加）
+    const baseFov = this.baseFov || 55;
+    const wantFov = clamp(baseFov + this.poultryShockT * 7.5 + Math.sin(this.time * 19) * 1.1, 40, 122);
     cam.fov = damp(cam.fov, wantFov, 18, dt);
     cam.updateProjectionMatrix();
     const shake = 0.022 + this.poultryShockT * 0.095 + (this.poultryFrenzyT > 0 ? 0.035 : 0);

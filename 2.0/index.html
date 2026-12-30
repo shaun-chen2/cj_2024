@@ -79,11 +79,11 @@
     </div>
     <div class="hud-tr">
       <div class="time-control">
-        <button id="btnTime" class="btn-hud time-trigger" type="button" aria-expanded="false" aria-controls="timePanel" title="调整世界时间（T）">
+        <button id="btnTime" class="btn-hud time-trigger" type="button" aria-expanded="false" aria-controls="timePanel" title="调整时间与视角画面设置（T）">
           <svg class="icon"><use href="#i-clock"></use></svg><span class="time-trigger-copy"><small id="timePhase">上午</small><b id="timeText">09:30</b></span><kbd>T</kbd>
         </button>
-        <section id="timePanel" class="time-panel hidden" aria-label="世界时间设置">
-          <header><div><small>WORLD CLOCK</small><h2>世界时间</h2></div><button id="timeAuto" class="time-auto on" type="button" aria-pressed="true"><span></span>自动流逝</button></header>
+        <section id="timePanel" class="time-panel hidden" aria-label="世界时间与视角设置">
+          <header><div><small>WORLD &amp; VIEWPORT</small><h2>时间与视角</h2></div><button id="timeAuto" class="time-auto on" type="button" aria-pressed="true"><span></span>自动流逝</button></header>
           <div class="time-readout"><svg class="icon"><use href="#i-sun"></use></svg><strong id="timeBigText">09:30</strong><span id="timePeriodText">上午</span></div>
           <label class="time-slider-label" for="timeSlider"><span>拖动调整时间</span><small>24 小时</small></label>
           <input id="timeSlider" class="time-slider" type="range" min="0" max="1439" step="1" value="570" />
@@ -91,10 +91,14 @@
           <div class="time-presets" role="group" aria-label="快速选择时段">
             <button type="button" data-hour="6">清晨</button><button type="button" data-hour="12">正午</button><button type="button" data-hour="18">黄昏</button><button type="button" data-hour="0">午夜</button>
           </div>
+          <label class="time-slider-label" for="fovSlider" style="margin-top:11px"><span>视角场大小（FOV）</span><small id="fovReadout" class="fov-reset-tag" title="点击恢复默认 55°">55°</small></label>
+          <input id="fovSlider" class="time-slider" type="range" min="40" max="110" step="1" value="55" />
+          <div class="time-scale"><span>40° 紧凑</span><span>55° 默认</span><span>85° 宽广</span><span>110° 超广角</span></div>
+          <button id="paniniToggle" class="time-auto" type="button" aria-pressed="false" style="margin-top:9px;width:100%;justify-content:center"><span></span>帕尼尼投影（广角防拉伸）：已关闭</button>
           <label class="time-slider-label" for="gammaSlider" style="margin-top:10px"><span>画面伽马（亮度）</span><small id="gammaReadout">0.75</small></label>
           <input id="gammaSlider" class="time-slider" type="range" min="0.50" max="1.25" step="0.01" value="0.75" />
-          <button id="sfxToggle" class="time-auto on" type="button" aria-pressed="true" style="margin-top:11px;width:100%;justify-content:center"><span></span>环境与互动音效：已开启</button>
-          <p>调节昼夜天色、画面伽马与互动音效；推进游戏天数（Day）请完成当日剧情后点击左上角「下一天」。</p>
+          <button id="sfxToggle" class="time-auto on" type="button" aria-pressed="true" style="margin-top:10px;width:100%;justify-content:center"><span></span>环境与互动音效：已开启</button>
+          <p>支持自由调节视角场（FOV 40°~110°）、开启帕尼尼圆柱体视投影消除大广角边缘拉伸畸变，以及调节昼夜天色与伽马。</p>
         </section>
       </div>
       <button id="btnSkins" class="btn-hud skin-trigger" type="button"><svg class="icon"><use href="#i-shirt"></use></svg><span>角色</span><kbd>K</kbd></button>

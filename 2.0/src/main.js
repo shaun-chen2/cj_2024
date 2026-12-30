@@ -64,7 +64,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 pmrem.dispose();
 
-/** 后处理伽马压暗与对比收尾：压实中间调与暗部，彻底消除发白高伽马感 */
+/** 后处理管线收尾：支持帕尼尼圆柱体视投影（消除大 FOV 广角边缘拉伸并保持垂直线条笔直）+ 伽马压暗与对比调色 */
 const AtmosphereShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -73,6 +73,9 @@ const AtmosphereShader = {
     uSaturation: { value: 1.05 },
     uContrast: { value: 1.055 },
     uWarm: { value: 0.005 },
+    uPanini: { value: 0.0 },
+    uTanHalfFov: { value: Math.tan(THREE.MathUtils.degToRad(27.5)) },
+    uAspect: { value: 16 / 9 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -87,9 +90,45 @@ const AtmosphereShader = {
     uniform float uSaturation;
     uniform float uContrast;
     uniform float uWarm;
+    uniform float uPanini;
+    uniform float uTanHalfFov;
+    uniform float uAspect;
     varying vec2 vUv;
+
+    vec2 applyPaniniUv(vec2 uv) {
+      if (uPanini <= 0.001) return uv;
+      float d = uPanini;
+      float dp1 = d + 1.0;
+      float tanHalfY = max(0.15, uTanHalfFov);
+      float aspect = max(0.25, uAspect);
+      float tanHalfX = aspect * tanHalfY;
+
+      float invHyp = 1.0 / sqrt(1.0 + tanHalfX * tanHalfX);
+      float sinEdge = tanHalfX * invHyp;
+      float cosEdge = invHyp;
+      float xpEdge = (dp1 * sinEdge) / (d + cosEdge);
+
+      vec2 ndc = uv * 2.0 - 1.0;
+      float xp = ndc.x * xpEdge;
+      float yp = ndc.y * (xpEdge / aspect);
+
+      float k = xp / dp1;
+      float k2 = k * k;
+      float disc = max(0.0, 1.0 - k2 * (d * d - 1.0));
+      float cosT = (-k2 * d + sqrt(disc)) / (1.0 + k2);
+      float cosSafe = max(0.02, cosT);
+      float sinT = k * (d + cosT);
+
+      float xr = sinT / cosSafe;
+      float yr = (yp * (d + cosT)) / (dp1 * cosSafe);
+
+      vec2 outNdc = vec2(xr / tanHalfX, yr / tanHalfY);
+      return clamp(outNdc * 0.5 + 0.5, 0.0005, 0.9995);
+    }
+
     void main() {
-      vec4 c = texture2D(tDiffuse, vUv);
+      vec2 sampleUv = applyPaniniUv(vUv);
+      vec4 c = texture2D(tDiffuse, sampleUv);
       vec3 col = pow(max(c.rgb, vec3(0.0)), vec3(uGamma));
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(lum), col, uSaturation);
@@ -665,6 +704,69 @@ gammaSlider?.addEventListener('input', () => {
   applyDisplayGamma(g);
   try { localStorage.setItem('cj2024.gamma.v2', g.toFixed(2)); } catch { /* ignore */ }
 });
+
+const fovSlider = $('fovSlider');
+const fovReadout = $('fovReadout');
+const paniniToggle = $('paniniToggle');
+let paniniEnabled = false;
+const PANINI_D = 0.85;
+
+function syncPaniniUniforms() {
+  const pass = window.__atmospherePass;
+  if (!pass) return;
+  pass.uniforms.uPanini.value = paniniEnabled ? PANINI_D : 0.0;
+  pass.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad((world.camera.fov || 55) * 0.5));
+  pass.uniforms.uAspect.value = world.camera.aspect || window.innerWidth / Math.max(1, window.innerHeight);
+}
+
+function applyFieldOfView(val) {
+  const deg = Math.round(Math.max(40, Math.min(110, Number(val) || 55)));
+  world.setBaseFov(deg);
+  if (fovSlider && document.activeElement !== fovSlider) fovSlider.value = String(deg);
+  if (fovReadout) fovReadout.textContent = `${deg}°`;
+  syncPaniniUniforms();
+}
+
+function applyPaniniProjection(on) {
+  paniniEnabled = Boolean(on);
+  if (paniniToggle) {
+    paniniToggle.classList.toggle('on', paniniEnabled);
+    paniniToggle.setAttribute('aria-pressed', paniniEnabled ? 'true' : 'false');
+    paniniToggle.innerHTML = `<span></span>帕尼尼投影（广角防拉伸）：${paniniEnabled ? '已开启' : '已关闭'}`;
+  }
+  syncPaniniUniforms();
+}
+
+try {
+  const savedFov = Number(localStorage.getItem('cj2024.fov.v1'));
+  applyFieldOfView(Number.isFinite(savedFov) && savedFov >= 40 && savedFov <= 110 ? savedFov : 55);
+} catch {
+  applyFieldOfView(55);
+}
+try {
+  const savedPanini = localStorage.getItem('cj2024.panini.v1');
+  applyPaniniProjection(savedPanini === '1');
+} catch {
+  applyPaniniProjection(false);
+}
+
+fovSlider?.addEventListener('input', () => {
+  const deg = Math.round(Number(fovSlider.value) || 55);
+  applyFieldOfView(deg);
+  try { localStorage.setItem('cj2024.fov.v1', String(deg)); } catch { /* ignore */ }
+});
+fovReadout?.addEventListener('click', (e) => {
+  e.preventDefault();
+  sfx.uiTick();
+  applyFieldOfView(55);
+  try { localStorage.setItem('cj2024.fov.v1', '55'); } catch { /* ignore */ }
+});
+paniniToggle?.addEventListener('click', () => {
+  sfx.uiTick();
+  applyPaniniProjection(!paniniEnabled);
+  try { localStorage.setItem('cj2024.panini.v1', paniniEnabled ? '1' : '0'); } catch { /* ignore */ }
+});
+
 const sfxToggle = $('sfxToggle');
 function syncSfxUi() {
   if (!sfxToggle) return;
@@ -884,6 +986,7 @@ function resize() {
     worldComposer.setSize(w, h);
   }
   world.resize(w, h);
+  syncPaniniUniforms();
   showcase.resize(w, h);
   const oc = $('oysterCanvas');
   if (oc.width !== OYSTER_W || oc.height !== OYSTER_H) {
@@ -917,8 +1020,12 @@ function frame(now) {
       const paused = app.paused || overlaysBusy() || !app.authed;
       world.update(dt, input, { active: !paused });
       if (app.authed) net.update(dt);
-      if (worldComposer) worldComposer.render(dt);
-      else renderer.render(world.scene, world.camera);
+      if (worldComposer) {
+        syncPaniniUniforms();
+        worldComposer.render(dt);
+      } else {
+        renderer.render(world.scene, world.camera);
+      }
     }
   } else {
     showcase.update(dt);
